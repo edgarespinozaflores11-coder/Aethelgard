@@ -1,0 +1,442 @@
+import React, { useRef, useEffect, useState } from 'react';
+import { GameEngine } from '../game/engine';
+import { CHARACTERS } from '../game/characters';
+import { TacticalOrder } from '../types/game';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward } from 'lucide-react';
+import { sound } from '../game/audio';
+import { TacticalTutorialModal } from './TacticalTutorialModal';
+
+interface GameHUDProps {
+  engine: GameEngine;
+  onPause: () => void;
+  isMuted: boolean;
+  onToggleMute: () => void;
+}
+
+export const GameHUD: React.FC<GameHUDProps> = ({
+  engine,
+  onPause,
+  isMuted,
+  onToggleMute
+}) => {
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Auto-open tutorial only ONCE on the very first play session
+  const [isFirstTime, setIsFirstTime] = useState<boolean>(() => {
+    const seen = localStorage.getItem('sinergia_tutorial_seen');
+    return !seen;
+  });
+  const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(() => {
+    const seen = localStorage.getItem('sinergia_tutorial_seen');
+    return !seen;
+  });
+
+  // Pause engine if tutorial is open on startup so gameplay doesn't proceed
+  useEffect(() => {
+    if (isTutorialOpen) {
+      engine.isPaused = true;
+    }
+  }, []);
+
+  const handleCloseTutorial = () => {
+    localStorage.setItem('sinergia_tutorial_seen', 'true');
+    setIsFirstTime(false);
+    setIsTutorialOpen(false);
+    engine.isPaused = false;
+  };
+
+  const handleOpenTutorial = () => {
+    sound.playButtonClick();
+    engine.isPaused = true;
+    setIsTutorialOpen(true);
+  };
+
+  // Render Tactical Minimap
+  useEffect(() => {
+    let animId: number;
+    const renderMinimap = () => {
+      if (minimapCanvasRef.current) {
+        const mmCtx = minimapCanvasRef.current.getContext('2d');
+        if (mmCtx) {
+          const W = minimapCanvasRef.current.width;
+          const H = minimapCanvasRef.current.height;
+          const scaleX = W / engine.mission.worldSize.width;
+          const scaleY = H / engine.mission.worldSize.height;
+
+          mmCtx.clearRect(0, 0, W, H);
+          mmCtx.fillStyle = 'rgba(10, 6, 4, 0.75)';
+          mmCtx.fillRect(0, 0, W, H);
+
+          // Draw Cores (Gold for active, Green for defended, Orange for pending)
+          engine.cores.forEach(c => {
+            if (c.hp > 0) {
+              if (c.isActive) {
+                mmCtx.fillStyle = '#ffd700';
+              } else if (c.isDefended) {
+                mmCtx.fillStyle = '#2ed573';
+              } else {
+                mmCtx.fillStyle = '#ff9d42';
+              }
+              mmCtx.beginPath();
+              mmCtx.arc(c.x * scaleX, c.y * scaleY, c.isActive ? 4 : 3, 0, Math.PI * 2);
+              mmCtx.fill();
+              if (c.isActive) {
+                mmCtx.strokeStyle = '#ffffff';
+                mmCtx.lineWidth = 1;
+                mmCtx.stroke();
+              }
+            }
+          });
+
+          // Draw Enemies
+          engine.enemies.forEach(e => {
+            mmCtx.fillStyle = e.type === 'boss_behemoth' ? '#ff2d55' : '#ff4757';
+            mmCtx.beginPath();
+            mmCtx.arc(e.x * scaleX, e.y * scaleY, e.type === 'boss_behemoth' ? 4.5 : 2, 0, Math.PI * 2);
+            mmCtx.fill();
+          });
+
+          // Draw Allies
+          engine.allies.forEach(a => {
+            if (a.memberState.isAlive) {
+              mmCtx.fillStyle = a.charDef.avatarColor;
+              mmCtx.beginPath();
+              mmCtx.arc(a.x * scaleX, a.y * scaleY, 2.5, 0, Math.PI * 2);
+              mmCtx.fill();
+            }
+          });
+
+          // Draw Player
+          mmCtx.fillStyle = '#ffffff';
+          mmCtx.beginPath();
+          mmCtx.arc(engine.playerPos.x * scaleX, engine.playerPos.y * scaleY, 3.5, 0, Math.PI * 2);
+          mmCtx.fill();
+          mmCtx.strokeStyle = '#ff9d42';
+          mmCtx.lineWidth = 1;
+          mmCtx.stroke();
+        }
+      }
+      animId = requestAnimationFrame(renderMinimap);
+    };
+    animId = requestAnimationFrame(renderMinimap);
+    return () => cancelAnimationFrame(animId);
+  }, [engine]);
+
+  const leaderState = engine.squadMembers[0];
+  const leaderDef = CHARACTERS.find(c => c.id === leaderState.defId)!;
+
+  const handleCastLeaderActive = () => {
+    engine.triggerActiveAbility(leaderDef.id);
+  };
+
+  const handleCastLeaderUlt = () => {
+    engine.triggerUltimate(leaderDef.id);
+  };
+
+  return (
+    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-2 sm:p-3 z-20 select-none">
+      {/* Top Header Bar */}
+      <div className="w-full flex items-start justify-between gap-2">
+        {/* Squad Status Bars */}
+        <div className="flex flex-col gap-1 sm:gap-1.5 pointer-events-auto">
+          {engine.squadMembers.map((member, idx) => {
+            const char = CHARACTERS.find(c => c.id === member.defId)!;
+            const hpPercent = Math.max(0, Math.min(100, (member.currentHp / member.maxHp) * 100));
+
+            return (
+              <div
+                key={member.defId}
+                className="flex items-center gap-1.5 sm:gap-2 bg-[#180d07]/90 border border-[#381f12] p-1.5 px-2 rounded-xl shadow-md backdrop-blur-sm"
+              >
+                <div
+                  className="w-6 h-6 rounded-lg flex items-center justify-center font-bold text-[10px] text-black shadow-sm shrink-0"
+                  style={{ backgroundColor: char.avatarColor }}
+                >
+                  {char.name[0]}
+                </div>
+
+                <div className="w-24 sm:w-28 flex flex-col gap-0.5">
+                  <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono leading-none">
+                    <span className="font-bold text-[#fdf3ec] truncate max-w-[70px]">{char.name}</span>
+                    <span className="text-[8px] sm:text-[9px] text-[#a3846f]">
+                      {Math.round(member.currentHp)}/{member.maxHp}
+                    </span>
+                  </div>
+
+                  {/* HP bar */}
+                  <div className="w-full h-1.5 bg-[#29170e] rounded-full overflow-hidden border border-[#3d2416]">
+                    <div
+                      className="h-full rounded-full transition-all duration-200"
+                      style={{
+                        width: `${hpPercent}%`,
+                        backgroundColor: char.avatarColor
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Ally active ability cooldown pip */}
+                {idx > 0 && (
+                  <button
+                    onClick={() => {
+                      const ally = engine.allies.find(a => a.charDef.id === char.id);
+                      if (ally) engine.triggerActiveAbility(char.id, ally.x, ally.y);
+                    }}
+                    className={`w-6 h-6 rounded-lg border text-[9px] font-mono font-bold flex items-center justify-center transition-all ${
+                      member.activeCdRemaining <= 0
+                        ? 'bg-[#29170e] hover:bg-[#3d2416] border-[#ff9d42] text-[#ffb454] cursor-pointer active:scale-95'
+                        : 'bg-[#180d07] border-[#29170e] text-[#6b5243] cursor-not-allowed'
+                    }`}
+                    title={`Habilidad de ${char.name}`}
+                  >
+                    {member.activeCdRemaining > 0 ? `${Math.ceil(member.activeCdRemaining)}s` : '⚡'}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Top Center: Wave & Objective Tag */}
+        <div className="flex flex-col items-center pointer-events-auto">
+          <div className="px-2.5 sm:px-3 py-1 bg-[#180d07]/90 border border-[#381f12] rounded-xl shadow-md backdrop-blur-sm flex items-center gap-2 font-mono text-[10px] sm:text-xs">
+            <span className="font-bold text-[#ffb454] uppercase tracking-wider">
+              {engine.mission.type === 'defense'
+                ? `OLEADA ${engine.currentWave} / ${engine.maxWaves}`
+                : engine.mission.type === 'boss_hunt'
+                ? 'JEFE'
+                : engine.mission.type === 'sabotage'
+                ? 'SABOTAJE'
+                : 'MISIÓN'}
+            </span>
+            <span className="w-px h-2.5 bg-[#381f12]" />
+            <span className="text-[#4dffc7] font-semibold text-[9px] sm:text-[11px]">
+              ENEMIGOS: {engine.enemies.length + engine.enemiesToSpawnInWave}
+            </span>
+          </div>
+
+          {/* Tactical Orders Bar */}
+          <div className="flex items-center gap-1 mt-1 bg-[#180d07]/90 border border-[#381f12] p-1 rounded-xl shadow-md backdrop-blur-sm">
+            {[
+              { id: 'free', label: 'LIBRE [1]' },
+              { id: 'focus_fire', label: 'ENFOCAR [2]' },
+              { id: 'defend', label: 'DEFENDER [3]' },
+              {
+                id: 'unleash_synergy',
+                label: engine.synergyOrderCdRemaining > 0
+                  ? `SINERGIA [4] (${Math.ceil(engine.synergyOrderCdRemaining)}s)`
+                  : 'SINERGIA [4]'
+              }
+            ].map(ord => {
+              const isSynergyOnCd = ord.id === 'unleash_synergy' && engine.synergyOrderCdRemaining > 0;
+              return (
+                <button
+                  key={ord.id}
+                  disabled={isSynergyOnCd}
+                  onClick={() => engine.setTacticalOrder(ord.id as TacticalOrder)}
+                  className={`px-1.5 sm:px-2 py-0.5 rounded-lg text-[8px] sm:text-[9px] font-mono tracking-tight transition-all cursor-pointer ${
+                    engine.tacticalOrder === ord.id
+                      ? 'bg-[#ff9d42] text-black font-bold shadow-sm'
+                      : isSynergyOnCd
+                      ? 'bg-[#180d07] text-[#6e503e] opacity-70 cursor-not-allowed'
+                      : 'bg-[#24140d] text-[#a3846f] hover:text-[#fdf3ec]'
+                  }`}
+                >
+                  {ord.label}
+                </button>
+              );
+            })}
+
+            {/* Tutorial Button */}
+            <button
+              onClick={handleOpenTutorial}
+              className="px-1.5 sm:px-2 py-0.5 rounded-lg bg-[#2e170c] hover:bg-[#422110] border border-[#ff7728]/50 text-[#ffbe76] hover:text-white text-[8px] sm:text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
+              title="Abrir Guía Táctica de Órdenes y Sinergias"
+            >
+              <HelpCircle className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+              <span>GUÍA [?]</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Top Right: Minimap & Pause/Mute */}
+        <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                sound.playButtonClick();
+                onToggleMute();
+              }}
+              className="p-1.5 bg-[#180d07]/90 hover:bg-[#2b170c] border border-[#381f12] rounded-lg text-[#a3846f] hover:text-[#fdf3ec] transition-colors cursor-pointer"
+            >
+              {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-[#ffb454]" />}
+            </button>
+            <button
+              onClick={() => {
+                sound.playButtonClick();
+                onPause();
+              }}
+              className="p-1.5 bg-[#180d07]/90 hover:bg-[#2b170c] border border-[#381f12] rounded-lg text-[#a3846f] hover:text-[#fdf3ec] transition-colors cursor-pointer"
+            >
+              <Pause className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Minimap Box */}
+          <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-[#381f12] shadow-lg bg-black/60 backdrop-blur-sm">
+            <canvas ref={minimapCanvasRef} width={64} height={64} className="w-full h-full block" />
+          </div>
+        </div>
+      </div>
+
+      {/* 25-Second Preparation Countdown Alert Pill (Ultra compact, clean, non-intrusive) */}
+      {engine.corePrepTimer > 0 && !engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
+        <div className="absolute top-12 sm:top-14 left-1/2 -translate-x-1/2 bg-[#170c06]/95 border border-[#ffd700]/80 px-2.5 py-0.5 sm:py-1 rounded-full shadow-[0_0_15px_rgba(255,215,0,0.3)] flex items-center gap-2 font-mono text-[9px] sm:text-[11px] text-[#ffd700] z-20 pointer-events-auto backdrop-blur-sm whitespace-nowrap animate-pulse">
+          <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#ffd700] shrink-0" />
+          <span className="font-bold text-[#fff48f] tracking-tight">
+            PREPARACIÓN: <strong className="text-[#ffd700] font-black">{Math.ceil(engine.corePrepTimer)}s</strong>
+          </span>
+          <div className="h-3 w-[1px] bg-[#ffd700]/40" />
+          <button
+            onClick={() => engine.skipCorePreparation()}
+            className="px-2 py-0.5 rounded-full bg-[#ffd700] hover:bg-[#fff275] text-black font-black text-[8px] sm:text-[9px] flex items-center gap-1 transition-transform active:scale-95 cursor-pointer shrink-0 shadow-sm"
+            title="Iniciar asalto de inmediato"
+          >
+            <FastForward className="w-2.5 h-2.5" />
+            <span>INICIAR</span>
+          </button>
+        </div>
+      )}
+
+      {/* Core Selection Modal in Defense Missions */}
+      {engine.mission.type === 'defense' && engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
+        <div className="absolute inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center pointer-events-auto p-2 sm:p-4 z-40">
+          <div className="w-full max-w-lg bg-gradient-to-b from-[#1f1008] to-[#120804] border-2 border-[#ff7728] rounded-2xl p-3 sm:p-4 shadow-[0_0_40px_rgba(255,119,40,0.3)] flex flex-col items-center text-center">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#ff7728]/20 border border-[#ff7728] flex items-center justify-center text-[#ff9d42] mb-1.5 sm:mb-2">
+              <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            
+            <h2 className="text-sm sm:text-lg font-black font-mono tracking-wider text-[#ffb454] uppercase">
+              SELECCIONA EL NÚCLEO A DEFENDER
+            </h2>
+            <p className="text-[10px] sm:text-xs text-[#c9a78f] mt-0.5 mb-3 max-w-md">
+              Al elegirlo, se marcará en <strong className="text-[#ffd700]">color dorado</strong> y tendrás <strong className="text-[#ffd700]">25 segundos de preparación</strong> antes de que aparezcan los enemigos.
+            </p>
+
+            <div className="w-full grid grid-cols-3 gap-2">
+              {engine.cores.map((core) => {
+                const isDefended = core.isDefended;
+                const isDestroyed = core.hp <= 0;
+
+                return (
+                  <button
+                    key={core.id}
+                    disabled={isDefended || isDestroyed}
+                    onClick={() => {
+                      engine.selectCoreToDefend(core.id);
+                    }}
+                    className={`p-2 sm:p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                      isDefended
+                        ? 'bg-[#0f2414] border-[#2ed573]/50 opacity-80 cursor-not-allowed'
+                        : isDestroyed
+                        ? 'bg-[#290d0e] border-[#ff4757]/40 opacity-50 cursor-not-allowed'
+                        : 'bg-[#24130b] hover:bg-[#381c10] border-[#ff7728] hover:border-[#ffd700] hover:shadow-[0_0_15px_rgba(255,215,0,0.3)] shadow-md cursor-pointer hover:scale-[1.02] active:scale-95'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between mb-0.5">
+                        <span className="text-[8px] sm:text-[9px] font-mono text-[#a3846f]">SEC {core.sectorIndex}</span>
+                        {isDefended && <span className="text-[8px] sm:text-[9px] font-bold text-[#2ed573]">✓ OK</span>}
+                      </div>
+                      <div className="font-bold text-[11px] sm:text-xs text-[#fdf3ec] font-mono truncate">{core.name}</div>
+                    </div>
+
+                    <div className="mt-2 pt-1 border-t border-[#3d2416] flex items-center justify-between text-[9px] sm:text-[10px] font-mono">
+                      <span className="text-[#a3846f]">HP:</span>
+                      <span className={core.hp > 150 ? 'text-[#2ed573] font-bold' : 'text-[#ff4757] font-bold'}>
+                        {Math.round(core.hp)}/{core.maxHp}
+                      </span>
+                    </div>
+
+                    {!isDefended && !isDestroyed && (
+                      <div className="mt-1.5 py-1 w-full bg-gradient-to-r from-[#ff7728] to-[#ffd700] text-black font-black text-[9px] sm:text-[10px] text-center rounded-lg font-mono">
+                        DEFENDER (25s PREP)
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Extraction Portal Alert Banner */}
+      {engine.extractionPortal?.isOpen && (
+        <button
+          onClick={() => {
+            sound.playVictoryFanfare();
+            engine.triggerVictory();
+          }}
+          className="absolute top-14 sm:top-18 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#0d2e1f] via-[#10422d] to-[#0d2e1f] border-2 border-[#4dffc7] px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl shadow-[0_0_30px_rgba(77,255,199,0.4)] flex items-center gap-2 font-mono text-[10px] sm:text-xs text-[#4dffc7] font-bold animate-pulse z-30 pointer-events-auto cursor-pointer hover:scale-105 active:scale-95 transition-transform"
+        >
+          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-[#4dffc7] shrink-0" />
+          <span>¡NÚCLEOS ASEGURADOS! ENTRA AL PORTAL O TOCA AQUÍ PARA EVACUAR</span>
+        </button>
+      )}
+
+      {/* Bottom Center: Player Active Ability & Ultimate Controls */}
+      <div className="w-full flex items-end justify-center gap-2 sm:gap-3 pointer-events-auto pb-1">
+        {/* Active Ability Button */}
+        <button
+          disabled={leaderState.activeCdRemaining > 0}
+          onClick={handleCastLeaderActive}
+          className={`relative p-1.5 sm:px-3.5 sm:py-2 rounded-xl border flex items-center gap-2 transition-all backdrop-blur-md ${
+            leaderState.activeCdRemaining <= 0
+              ? 'bg-[#1f1109]/95 hover:bg-[#2e190d] border-[#ff9d42] text-[#ffb454] shadow-md shadow-[#ff9d42]/20 cursor-pointer active:scale-95'
+              : 'bg-[#140b07]/80 border-[#29170e] text-[#6b5243] cursor-not-allowed opacity-80'
+          }`}
+        >
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#ff9d42]/20 flex items-center justify-center font-bold text-xs text-[#ffb454] shrink-0">
+            Q
+          </div>
+          <div className="text-left hidden sm:block">
+            <div className="text-[8px] font-mono uppercase text-[#a3846f] leading-none">HABILIDAD</div>
+            <div className="text-[11px] font-bold font-mono truncate max-w-[110px]">
+              {leaderDef.activeAbility.name}
+              {leaderState.activeCdRemaining > 0 && ` (${Math.ceil(leaderState.activeCdRemaining)}s)`}
+            </div>
+          </div>
+        </button>
+
+        {/* Ultimate Ability Button */}
+        <button
+          disabled={leaderState.ultCharge < 100}
+          onClick={handleCastLeaderUlt}
+          className={`relative p-1.5 sm:px-4 sm:py-2 rounded-xl border flex items-center gap-2 transition-all backdrop-blur-md ${
+            leaderState.ultCharge >= 100
+              ? 'bg-gradient-to-r from-[#ff9d42] to-[#ff6b00] hover:from-[#ffaa54] hover:to-[#ff7b1a] border-white text-black font-bold shadow-lg shadow-[#ff9d42]/30 animate-pulse cursor-pointer active:scale-95'
+              : 'bg-[#140b07]/80 border-[#29170e] text-[#6b5243] cursor-not-allowed opacity-80'
+          }`}
+        >
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-black/20 flex items-center justify-center font-bold text-xs shrink-0">
+            E
+          </div>
+          <div className="text-left hidden sm:block">
+            <div className="text-[8px] font-mono uppercase text-black/70 font-semibold leading-none">
+              ULT {leaderState.ultCharge < 100 ? `[${Math.round(leaderState.ultCharge)}%]` : '[LISTA]'}
+            </div>
+            <div className="text-[11px] font-bold font-mono truncate max-w-[120px]">
+              {leaderDef.ultimateAbility.name}
+            </div>
+          </div>
+        </button>
+      </div>
+
+      {/* Tactical Tutorial Modal */}
+      {isTutorialOpen && (
+        <TacticalTutorialModal onClose={handleCloseTutorial} isFirstTimeEntry={isFirstTime} />
+      )}
+    </div>
+  );
+};
+

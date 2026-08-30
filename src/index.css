@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@layer utilities {
+  html, body {
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Custom sleek scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #120805;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #3d2012;
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #ff9d42;
+  }
+}
+
