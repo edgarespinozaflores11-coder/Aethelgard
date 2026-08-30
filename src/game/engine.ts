@@ -2,6 +2,7 @@ import { CharacterDef, MissionDef, PlayerSquadMember, TacticalOrder, CombatStats
 import { CHARACTERS } from './characters';
 import { checkSynergyInteraction } from './synergies';
 import { sound } from './audio';
+import { drawProceduralCharacter, drawProceduralEnemy } from './characterRenderer';
 
 export interface Projectile {
   id: string;
@@ -149,6 +150,9 @@ export class GameEngine {
   
   // Game Entities
   public playerPos = { x: 1400, y: 1200, vx: 0, vy: 0 };
+  public playerWalkCycle = 0;
+  public playerRecoil = 0;
+  public playerFacingAngle = 0;
   public allies: {
     charDef: CharacterDef;
     memberState: PlayerSquadMember;
@@ -160,6 +164,9 @@ export class GameEngine {
     targetY: number;
     fireTimer: number;
     invulnTimer: number;
+    walkCycle: number;
+    recoil: number;
+    aimAngle: number;
   }[] = [];
   public enemies: EnemyEntity[] = [];
   public projectiles: Projectile[] = [];
@@ -297,7 +304,10 @@ export class GameEngine {
         targetX: this.playerPos.x + offX,
         targetY: this.playerPos.y + offY,
         fireTimer: 0,
-        invulnTimer: 0
+        invulnTimer: 0,
+        walkCycle: 0,
+        recoil: 0,
+        aimAngle: 0
       });
     }
 
@@ -661,6 +671,26 @@ export class GameEngine {
       mvY /= len;
       this.playerPos.x += mvX * speed * dt;
       this.playerPos.y += mvY * speed * dt;
+      this.playerWalkCycle += dt * 13;
+
+      // Subtle footstep dust particles
+      if (Math.random() < 0.14) {
+        this.particles.push({
+          x: this.playerPos.x + (Math.random() - 0.5) * 8,
+          y: this.playerPos.y + 12,
+          vx: -mvX * 12 + (Math.random() - 0.5) * 6,
+          vy: -mvY * 12 + (Math.random() - 0.5) * 6,
+          color: 'rgba(180, 140, 110, 0.4)',
+          radius: 2 + Math.random() * 2,
+          life: 0.25,
+          maxLife: 0.25
+        });
+      }
+    }
+
+    // Decay player weapon recoil
+    if (this.playerRecoil > 0) {
+      this.playerRecoil = Math.max(0, this.playerRecoil - dt * 6);
     }
 
     // Boundary clamp
@@ -701,9 +731,17 @@ export class GameEngine {
       }
     }
 
+    // Update facing angle
+    if (aimAngle !== null) {
+      this.playerFacingAngle = aimAngle;
+    } else if (len > 0.05) {
+      this.playerFacingAngle = Math.atan2(mvY, mvX);
+    }
+
     if (aimAngle !== null && this.playerFireTimer <= 0 && leaderState.isAlive) {
       this.firePlayerWeapon(leaderDef, aimAngle);
       this.playerFireTimer = leaderDef.fireRate;
+      this.playerRecoil = 1.0;
     }
 
     // Update Extraction Portal
@@ -1093,16 +1131,6 @@ export class GameEngine {
         targetY = this.playerPos.y + Math.sin(offsetAngle) * 55;
       }
 
-      // Move toward squad target position
-      const dx = targetX - ally.x;
-      const dy = targetY - ally.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 15) {
-        const spd = ally.charDef.baseSpeed * (dist > 120 ? 1.4 : 0.85);
-        ally.x += (dx / dist) * spd * dt;
-        ally.y += (dy / dist) * spd * dt;
-      }
-
       // Find nearest enemy to shoot
       let targetEnemy: EnemyEntity | null = null;
       let minEnemyDist = Infinity;
@@ -1116,6 +1144,29 @@ export class GameEngine {
           minEnemyDist = weightDist;
           targetEnemy = e;
         }
+      }
+
+      // Move toward squad target position
+      const dx = targetX - ally.x;
+      const dy = targetY - ally.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 15) {
+        const spd = ally.charDef.baseSpeed * (dist > 120 ? 1.4 : 0.85);
+        ally.x += (dx / dist) * spd * dt;
+        ally.y += (dy / dist) * spd * dt;
+        ally.walkCycle += dt * 12;
+        if (!targetEnemy) {
+          ally.aimAngle = Math.atan2(dy, dx);
+        }
+      }
+
+      // Decay ally weapon recoil
+      if (ally.recoil > 0) {
+        ally.recoil = Math.max(0, ally.recoil - dt * 6);
+      }
+
+      if (targetEnemy) {
+        ally.aimAngle = Math.atan2(targetEnemy.y - ally.y, targetEnemy.x - ally.x);
       }
 
       if (targetEnemy && ally.fireTimer <= 0) {
@@ -1133,6 +1184,7 @@ export class GameEngine {
           4
         );
         ally.fireTimer = ally.charDef.fireRate * 1.15;
+        ally.recoil = 0.85;
       }
 
       if (targetEnemy && minEnemyDist < 160 && ally.memberState.activeCdRemaining <= 0) {
@@ -2086,43 +2138,7 @@ export class GameEngine {
   private drawEnemies() {
     const ctx = this.ctx;
     this.enemies.forEach(e => {
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.rotate(e.rotation);
-
-      if (e.flashTimer > 0) {
-        ctx.fillStyle = '#ffffff';
-      } else {
-        ctx.fillStyle = e.color;
-      }
-
-      ctx.beginPath();
-      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#1e1414';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      if (e.isRooted) {
-        ctx.strokeStyle = '#2ed573';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(-e.radius - 4, -e.radius - 4, e.radius * 2 + 8, e.radius * 2 + 8);
-      }
-      if (e.isMarkedByDrone) {
-        ctx.strokeStyle = '#e056fd';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      if (e.maxHp > 30) {
-        const barW = e.radius * 2 + 10;
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.fillRect(-barW / 2, -e.radius - 10, barW, 4);
-        ctx.fillStyle = '#ff4757';
-        ctx.fillRect(-barW / 2, -e.radius - 10, barW * (e.hp / e.maxHp), 4);
-      }
-
-      ctx.restore();
+      drawProceduralEnemy(ctx, e, this.globalTime);
     });
 
     if (this.bossState) {
@@ -2132,6 +2148,9 @@ export class GameEngine {
         ctx.beginPath();
         ctx.arc(d.x, d.y, 10, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.restore();
       });
     }
@@ -2141,21 +2160,26 @@ export class GameEngine {
     const ctx = this.ctx;
     this.allies.forEach(ally => {
       if (!ally.memberState.isAlive) return;
-      ctx.save();
-      ctx.fillStyle = ally.charDef.avatarColor;
-      ctx.beginPath();
-      ctx.arc(ally.x, ally.y, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      
+      const speed = Math.hypot(ally.vx, ally.vy);
+      const isMoving = speed > 5 || Math.hypot(ally.targetX - ally.x, ally.targetY - ally.y) > 15;
 
-      const barW = 28;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(ally.x - barW / 2, ally.y - 20, barW, 3);
-      ctx.fillStyle = ally.charDef.accentColor;
-      ctx.fillRect(ally.x - barW / 2, ally.y - 20, barW * (ally.memberState.currentHp / ally.memberState.maxHp), 3);
-      ctx.restore();
+      drawProceduralCharacter({
+        ctx,
+        x: ally.x,
+        y: ally.y,
+        charDef: ally.charDef,
+        walkCycle: ally.walkCycle,
+        isMoving,
+        aimAngle: ally.aimAngle || 0,
+        recoil: ally.recoil || 0,
+        isInvulnerable: ally.invulnTimer > 0,
+        isLeader: false,
+        currentHp: ally.memberState.currentHp,
+        maxHp: ally.memberState.maxHp,
+        globalTime: this.globalTime,
+        showHealthBar: true
+      });
     });
   }
 
@@ -2164,18 +2188,25 @@ export class GameEngine {
     const leaderDef = CHARACTERS.find(c => c.id === this.squadMembers[0].defId)!;
     const member = this.squadMembers[0];
 
-    ctx.save();
-    if (this.playerInvulnTimer > 0 && Math.floor(this.playerInvulnTimer * 15) % 2 === 0) {
-      ctx.globalAlpha = 0.5;
-    }
+    const isMoving = Math.hypot(this.moveInput.x, this.moveInput.y) > 0.05;
 
-    ctx.fillStyle = leaderDef.avatarColor;
-    ctx.beginPath();
-    ctx.arc(this.playerPos.x, this.playerPos.y, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    // Draw procedural player with animated feet, body bobbing, recoil, and weapons
+    drawProceduralCharacter({
+      ctx,
+      x: this.playerPos.x,
+      y: this.playerPos.y,
+      charDef: leaderDef,
+      walkCycle: this.playerWalkCycle,
+      isMoving,
+      aimAngle: this.playerFacingAngle,
+      recoil: this.playerRecoil,
+      isInvulnerable: this.playerInvulnTimer > 0,
+      isLeader: true,
+      currentHp: member.currentHp,
+      maxHp: member.maxHp,
+      globalTime: this.globalTime,
+      showHealthBar: true
+    });
 
     // Aim Line
     if (this.aimInput.active || this.isMouseDown) {
@@ -2188,24 +2219,17 @@ export class GameEngine {
         aimAngle = Math.atan2(this.mousePos.y - screenY, this.mousePos.x - screenX);
       }
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-      ctx.lineWidth = 2;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.moveTo(this.playerPos.x, this.playerPos.y);
       ctx.lineTo(this.playerPos.x + Math.cos(aimAngle) * 120, this.playerPos.y + Math.sin(aimAngle) * 120);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
     }
-
-    // Health Bar
-    const barW = 36;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(this.playerPos.x - barW / 2, this.playerPos.y - 26, barW, 4);
-    ctx.fillStyle = '#2ed573';
-    ctx.fillRect(this.playerPos.x - barW / 2, this.playerPos.y - 26, barW * (member.currentHp / member.maxHp), 4);
-
-    ctx.restore();
   }
 
   private drawProjectiles() {

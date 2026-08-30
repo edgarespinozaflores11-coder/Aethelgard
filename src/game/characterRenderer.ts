@@ -1,0 +1,394 @@
+import { CharacterDef } from '../types/game';
+
+interface DrawCharacterOptions {
+  ctx: CanvasRenderingContext2D;
+  x: number;
+  y: number;
+  charDef: CharacterDef;
+  walkCycle: number;
+  isMoving: boolean;
+  aimAngle: number;
+  moveAngle?: number;
+  recoil?: number;
+  isInvulnerable?: boolean;
+  isLeader?: boolean;
+  currentHp: number;
+  maxHp: number;
+  globalTime: number;
+  showHealthBar?: boolean;
+}
+
+export function drawProceduralCharacter({
+  ctx,
+  x,
+  y,
+  charDef,
+  walkCycle,
+  isMoving,
+  aimAngle,
+  moveAngle,
+  recoil = 0,
+  isInvulnerable = false,
+  isLeader = false,
+  currentHp,
+  maxHp,
+  globalTime,
+  showHealthBar = true
+}: DrawCharacterOptions) {
+  ctx.save();
+
+  // Invulnerability flicker
+  if (isInvulnerable && Math.floor(globalTime * 20) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
+
+  // --- Step Calculations (Procedural walk cycle) ---
+  const movingCycle = isMoving ? walkCycle : 0;
+  const idleBreathing = isMoving ? 0 : Math.sin(globalTime * 3.5) * 1.2;
+  const bobbing = isMoving ? Math.abs(Math.sin(movingCycle)) * 3.5 : idleBreathing;
+  const tiltAngle = isMoving ? Math.sin(movingCycle) * 0.12 : Math.sin(globalTime * 2) * 0.03;
+  const squashX = isMoving ? 1 - Math.sin(movingCycle * 2) * 0.06 : 1 + Math.sin(globalTime * 3.5) * 0.02;
+  const squashY = isMoving ? 1 + Math.sin(movingCycle * 2) * 0.06 : 1 - Math.sin(globalTime * 3.5) * 0.02;
+
+  // Determine facing direction (flip character horizontally if aiming left)
+  const isFacingLeft = Math.cos(aimAngle) < 0;
+  const flipFactor = isFacingLeft ? -1 : 1;
+
+  // 1. Soft Dynamic Ground Shadow
+  ctx.save();
+  const shadowScale = isMoving ? 1 - (bobbing / 16) : 1;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 14, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Animated Feet / Boots
+  ctx.save();
+  ctx.translate(x, y + 10);
+  
+  const stepDirection = moveAngle !== undefined ? moveAngle : aimAngle;
+  const stepCos = Math.cos(stepDirection);
+  const stepSin = Math.sin(stepDirection);
+
+  // Left Foot
+  const leftStepOffset = isMoving ? Math.sin(movingCycle) * 6 : -3;
+  const leftFootLift = isMoving ? Math.max(0, -Math.cos(movingCycle)) * 4.5 : 0;
+  ctx.fillStyle = '#1c1511';
+  ctx.beginPath();
+  ctx.ellipse(
+    -5 * flipFactor + (isMoving ? stepCos * leftStepOffset * 0.7 : 0),
+    -leftFootLift + (isMoving ? stepSin * leftStepOffset * 0.4 : 0),
+    4,
+    2.5,
+    tiltAngle,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+  ctx.strokeStyle = charDef.accentColor;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Right Foot
+  const rightStepOffset = isMoving ? Math.sin(movingCycle + Math.PI) * 6 : 3;
+  const rightFootLift = isMoving ? Math.max(0, -Math.cos(movingCycle + Math.PI)) * 4.5 : 0;
+  ctx.fillStyle = '#1c1511';
+  ctx.beginPath();
+  ctx.ellipse(
+    5 * flipFactor + (isMoving ? stepCos * rightStepOffset * 0.7 : 0),
+    -rightFootLift + (isMoving ? stepSin * rightStepOffset * 0.4 : 0),
+    4,
+    2.5,
+    -tiltAngle,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+  ctx.strokeStyle = charDef.accentColor;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.restore();
+
+  // 3. Body Container (Applies Bobbing, Squash/Stretch & Wobble)
+  ctx.save();
+  ctx.translate(x, y - bobbing);
+  ctx.rotate(tiltAngle);
+  ctx.scale(squashX, squashY);
+
+  // --- Character Specific Visuals ---
+  const isNative = charDef.faction === 'native';
+
+  // Back Equipment / Power Reactor (Glows on back)
+  ctx.fillStyle = isNative ? '#10ac84' : '#2f3542';
+  ctx.beginPath();
+  ctx.roundRect(-7 * flipFactor - 3, -10, 6, 12, 2);
+  ctx.fill();
+
+  // Reactor core pulse
+  const reactorGlow = ctx.createRadialGradient(-7 * flipFactor, -4, 1, -7 * flipFactor, -4, 5);
+  reactorGlow.addColorStop(0, charDef.accentColor);
+  reactorGlow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = reactorGlow;
+  ctx.beginPath();
+  ctx.arc(-7 * flipFactor, -4, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Torso / Armor Body
+  const bodyGrad = ctx.createLinearGradient(0, -12, 0, 6);
+  bodyGrad.addColorStop(0, charDef.avatarColor);
+  bodyGrad.addColorStop(1, '#1e1410');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, -2, 11, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = isLeader ? '#ffd700' : '#ffffff';
+  ctx.lineWidth = isLeader ? 2 : 1.5;
+  ctx.stroke();
+
+  // Chest Armor Plate / Crest
+  ctx.fillStyle = isNative ? '#1b4332' : '#331a0e';
+  ctx.beginPath();
+  ctx.roundRect(-5, -6, 10, 7, 2);
+  ctx.fill();
+  ctx.strokeStyle = charDef.accentColor;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Head / Helmet
+  ctx.fillStyle = charDef.avatarColor;
+  ctx.beginPath();
+  ctx.arc(0, -13, 7.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Visor / Cybernetic Eyes / Bio Glow (Faces aiming direction)
+  const visorOffsetX = 2.5 * flipFactor;
+  const visorOffsetY = -13 + Math.sin(aimAngle) * 1.5;
+  ctx.fillStyle = isNative ? '#55efc4' : '#5ce1e6';
+  ctx.beginPath();
+  ctx.ellipse(visorOffsetX, visorOffsetY, 3.5, 2, aimAngle * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // Leader Star Indicator on head
+  if (isLeader) {
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(0, -23, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  ctx.restore(); // Restore Body transform
+
+  // 4. Weapon & Hands (Aimed dynamically towards target with Recoil Kickback)
+  ctx.save();
+  ctx.translate(x, y - bobbing - 2);
+
+  // Weapon recoil kickback along fire vector
+  const recoilDist = recoil * 7;
+  const recoilX = -Math.cos(aimAngle) * recoilDist;
+  const recoilY = -Math.sin(aimAngle) * recoilDist;
+  ctx.translate(recoilX, recoilY);
+
+  ctx.rotate(aimAngle);
+
+  // Weapon Barrel & Stock
+  const weaponLength = charDef.role === 'Explorador' ? 24 : 16;
+  const weaponThickness = charDef.role === 'Tanque' || charDef.role === 'Coloso' ? 5 : 3.5;
+
+  // Gun Body
+  ctx.fillStyle = '#2f3542';
+  ctx.fillRect(4, -weaponThickness / 2, weaponLength, weaponThickness);
+  
+  // Gun Accent / Energy Chamber
+  ctx.fillStyle = charDef.accentColor;
+  ctx.fillRect(8, -weaponThickness / 2 + 1, weaponLength * 0.45, weaponThickness - 2);
+
+  // Gun Tip Muzzle
+  ctx.fillStyle = '#1e1410';
+  ctx.fillRect(4 + weaponLength, -weaponThickness / 2 - 0.5, 2.5, weaponThickness + 1);
+
+  // Muzzle flash on high recoil
+  if (recoil > 0.4) {
+    ctx.fillStyle = '#fff48f';
+    ctx.beginPath();
+    ctx.arc(4 + weaponLength + 3, 0, 4 * recoil, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hand Grip
+  ctx.fillStyle = charDef.avatarColor;
+  ctx.beginPath();
+  ctx.arc(7, 1, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // 5. Clean Health Bar
+  if (showHealthBar && currentHp < maxHp) {
+    const barW = isLeader ? 36 : 26;
+    const barH = isLeader ? 4 : 3;
+    const barY = y - 28;
+    const hpRatio = Math.max(0, Math.min(1, currentHp / maxHp));
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(x - barW / 2, barY, barW, barH);
+
+    ctx.fillStyle = hpRatio > 0.4 ? (isLeader ? '#2ed573' : charDef.accentColor) : '#ff4757';
+    ctx.fillRect(x - barW / 2, barY, barW * hpRatio, barH);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(x - barW / 2, barY, barW, barH);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws animated enemies procedurally based on their type
+ */
+export function drawProceduralEnemy(
+  ctx: CanvasRenderingContext2D,
+  e: {
+    type: string;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    color: string;
+    hp: number;
+    maxHp: number;
+    isRooted: boolean;
+    isMarkedByDrone: boolean;
+    flashTimer: number;
+    shieldHp?: number;
+    maxShieldHp?: number;
+  },
+  globalTime: number
+) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+
+  if (e.flashTimer > 0) {
+    ctx.fillStyle = '#ffffff';
+  } else {
+    ctx.fillStyle = e.color;
+  }
+
+  const speed = Math.hypot(e.vx, e.vy);
+  const isMoving = speed > 5;
+  const walkCycle = globalTime * 10;
+  const moveAngle = Math.atan2(e.vy, e.vx);
+
+  // Shadow
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(0, e.radius * 0.7, e.radius * 0.9, e.radius * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  if (e.type === 'drone') {
+    // Floating hovering drone with glowing thrusters
+    const hoverY = Math.sin(globalTime * 6) * 3;
+    ctx.translate(0, hoverY);
+
+    // Drone Body
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ff4757';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Thruster glow
+    ctx.fillStyle = '#5ce1e6';
+    ctx.beginPath();
+    ctx.arc(0, e.radius * 0.6, 3 + Math.sin(globalTime * 15) * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (e.type === 'tank' || e.type === 'boss_behemoth') {
+    // Heavy armored tank with treads / armored plates
+    const bob = isMoving ? Math.sin(walkCycle * 0.5) * 1.5 : 0;
+    ctx.translate(0, bob);
+
+    // Tread Left & Right
+    ctx.fillStyle = '#1c1511';
+    ctx.fillRect(-e.radius - 3, -e.radius * 0.8, 6, e.radius * 1.6);
+    ctx.fillRect(e.radius - 3, -e.radius * 0.8, 6, e.radius * 1.6);
+
+    // Main Heavy Hull
+    ctx.beginPath();
+    ctx.roundRect(-e.radius * 0.8, -e.radius * 0.8, e.radius * 1.6, e.radius * 1.6, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else {
+    // Standard Biped Soldier / Infiltrator with walking legs
+    const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2 : 0;
+    const tilt = isMoving ? Math.sin(walkCycle) * 0.1 : 0;
+
+    // Legs
+    if (isMoving) {
+      const leg1 = Math.sin(walkCycle) * 4;
+      const leg2 = Math.sin(walkCycle + Math.PI) * 4;
+      ctx.fillStyle = '#140c06';
+      ctx.fillRect(-5, e.radius * 0.4 + leg1, 3, 5);
+      ctx.fillRect(2, e.radius * 0.4 + leg2, 3, 5);
+    }
+
+    ctx.translate(0, -bob);
+    ctx.rotate(tilt);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1e1414';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Red eye sensor
+    ctx.fillStyle = '#ff4757';
+    ctx.beginPath();
+    ctx.arc(Math.cos(moveAngle) * 3, Math.sin(moveAngle) * 3, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Rooted Status Effect
+  if (e.isRooted) {
+    ctx.strokeStyle = '#2ed573';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-e.radius - 4, -e.radius - 4, e.radius * 2 + 8, e.radius * 2 + 8);
+  }
+
+  // Drone Marked
+  if (e.isMarkedByDrone) {
+    ctx.strokeStyle = '#e056fd';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Health Bar for tougher units
+  if (e.maxHp > 30) {
+    const barW = e.radius * 2 + 10;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(-barW / 2, -e.radius - 10, barW, 4);
+    ctx.fillStyle = '#ff4757';
+    ctx.fillRect(-barW / 2, -e.radius - 10, barW * (e.hp / e.maxHp), 4);
+  }
+
+  ctx.restore();
+}
