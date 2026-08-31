@@ -350,12 +350,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ? 'SABOTAJE'
                 : engine.mission.type === 'escort'
                 ? 'ESCOLTA'
+                : engine.mission.type === 'survival'
+                ? 'SUPERVIVENCIA'
                 : 'MISIÓN'}
             </span>
             <span className="w-px h-2.5 bg-[#381f12]" />
             <span className="text-[#4dffc7] font-semibold text-[9px] sm:text-[11px]">
               ENEMIGOS: {engine.enemies.length + engine.enemiesToSpawnInWave}
             </span>
+
+            {/* Survival Mode 2:30 Countdown Badge */}
+            {engine.mission.type === 'survival' && (
+              <>
+                <span className="w-px h-2.5 bg-[#381f12]" />
+                <span className="text-[#ffd700] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5 bg-[#2a1708] px-2 py-0.5 rounded-lg border border-[#ffd700]/40 shadow-sm animate-pulse">
+                  <Clock className="w-3.5 h-3.5 text-[#ffd700]" />
+                  <span>
+                    TIEMPO: {Math.floor(engine.survivalTimeRemaining / 60)}:{Math.floor(engine.survivalTimeRemaining % 60).toString().padStart(2, '0')}
+                  </span>
+                  <span className="text-[#4dffc7] text-[8px] sm:text-[9px] font-normal bg-[#180d07] px-1 py-0.2 rounded border border-[#381f12]">
+                    {Math.round((1 - engine.survivalTimeRemaining / 150) * 100)}%
+                  </span>
+                </span>
+              </>
+            )}
 
             {/* Escort Titan Objective Counter in Emerald Green */}
             {engine.mission.type === 'escort' && engine.escortTitan && (

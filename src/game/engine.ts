@@ -186,6 +186,9 @@ export class GameEngine {
   public emergencyShieldAvailable: boolean = true;
   public timeSinceLastDamageTaken: number = 10;
   public combatSettings: CombatSettings = getSavedCombatSettings();
+  public survivalTimeRemaining: number = 150;
+  public survivalTargetTime: number = 150;
+  private lastSurvivalMilestoneAnnounced: number = 150;
 
   // Boss state
   public bossState: {
@@ -446,6 +449,12 @@ export class GameEngine {
     } else if (this.mission.type === 'boss_hunt') {
       this.spawnBoss();
       this.startNextWave();
+    } else if (this.mission.type === 'survival') {
+      this.survivalTimeRemaining = 150;
+      this.survivalTargetTime = 150;
+      this.lastSurvivalMilestoneAnnounced = 150;
+      this.addFloatingText('⏱️ OBJETIVO: ¡SOBREVIVE 2:30 MINUTOS PARA GANAR!', this.playerPos.x, this.playerPos.y - 60, '#ffd700', 20, true);
+      this.startNextWave();
     } else {
       this.startNextWave();
     }
@@ -696,6 +705,39 @@ export class GameEngine {
         const targetX = activeCore ? activeCore.x : this.playerPos.x;
         const targetY = activeCore ? activeCore.y : this.playerPos.y;
         this.addFloatingText('¡LOS ENEMIGOS HAN LLEGADO! ¡DEFIENDE EL NÚCLEO!', targetX, targetY - 60, '#ff4757', 20, true);
+      }
+    }
+
+    // Survival Mode Countdown (2:30 -> 0:00)
+    if (this.mission.type === 'survival') {
+      this.survivalTimeRemaining = Math.max(0, this.survivalTimeRemaining - dt);
+
+      // Milestone announcements (e.g. 2:00, 1:30, 1:00, 0:30, 0:10)
+      const milestones = [120, 90, 60, 30, 10];
+      for (const m of milestones) {
+        if (this.lastSurvivalMilestoneAnnounced > m && this.survivalTimeRemaining <= m) {
+          this.lastSurvivalMilestoneAnnounced = m;
+          const mins = Math.floor(m / 60);
+          const secs = (m % 60).toString().padStart(2, '0');
+          const timeStr = mins > 0 ? `${mins}:${secs}` : `${secs}s`;
+          this.addFloatingText(
+            `⏳ ¡TIEMPO RESTANTE: ${timeStr} PARA LA VICTORIA!`,
+            this.playerPos.x,
+            this.playerPos.y - 65,
+            m <= 30 ? '#ff4757' : '#ffd700',
+            20,
+            true
+          );
+          sound.playUpgradeSuccess();
+          break;
+        }
+      }
+
+      if (this.survivalTimeRemaining <= 0) {
+        this.survivalTimeRemaining = 0;
+        this.triggerVictory();
+        this.addFloatingText('🏆 ¡SUPERVIVENCIA COMPLETADA! ¡CONTADOR A CERO! ¡VICTORIA!', this.playerPos.x, this.playerPos.y - 70, '#2ed573', 24, true);
+        return;
       }
     }
 
@@ -2142,6 +2184,14 @@ export class GameEngine {
     // Escort Victory
     if (this.mission.type === 'escort' && this.escortTitan) {
       if (this.escortTitan.currentWaypointIdx === this.escortTitan.waypoints.length - 1) {
+        this.triggerVictory();
+        return;
+      }
+    }
+
+    // Survival Mode Victory (When timer reaches 0)
+    if (this.mission.type === 'survival') {
+      if (this.survivalTimeRemaining <= 0) {
         this.triggerVictory();
         return;
       }

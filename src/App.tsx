@@ -36,13 +36,37 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_UPGRADES;
   });
 
+  const [missions, setMissions] = useState<MissionDef[]>(() => {
+    try {
+      const saved = localStorage.getItem('sinergia_missions_state_v2');
+      if (saved) {
+        const parsed: { id: string; unlocked: boolean; completed: boolean }[] = JSON.parse(saved);
+        return MISSIONS.map(m => {
+          const found = parsed.find(p => p.id === m.id);
+          if (found) {
+            // First mission is always unlocked, other missions follow saved unlocked state
+            return {
+              ...m,
+              unlocked: m.id === 'mission_1' ? true : found.unlocked,
+              completed: found.completed
+            };
+          }
+          return m;
+        });
+      }
+    } catch (e) {
+      console.error('Error loading mission progression:', e);
+    }
+    return MISSIONS;
+  });
+
   const [squad, setSquad] = useState<CharacterDef[]>([
     CHARACTERS[0], // Scott (Human Assault)
     CHARACTERS[3], // Kaelen (Native Control)
     CHARACTERS[1]  // Valeria (Human Tank)
   ]);
 
-  const [selectedMission, setSelectedMission] = useState<MissionDef>(MISSIONS[0]);
+  const [selectedMission, setSelectedMission] = useState<MissionDef>(() => missions[0]);
   const [gameResult, setGameResult] = useState<{ isVictory: boolean; stats: CombatStats } | null>(null);
   const [isMuted, setIsMuted] = useState<boolean>(false);
 
@@ -58,6 +82,11 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('sinergia_upgrades', JSON.stringify(upgrades));
   }, [upgrades]);
+
+  useEffect(() => {
+    const minimal = missions.map(m => ({ id: m.id, unlocked: m.unlocked, completed: m.completed }));
+    localStorage.setItem('sinergia_missions_state_v2', JSON.stringify(minimal));
+  }, [missions]);
 
   const handlePurchaseUpgrade = (upgradeId: string) => {
     const item = upgrades.find(u => u.id === upgradeId);
@@ -89,12 +118,19 @@ export default function App() {
     setCredits(c => c + selectedMission.rewardCredits);
     setCores(co => co + selectedMission.rewardCores);
 
-    // Unlock next mission
-    const currentIndex = MISSIONS.findIndex(m => m.id === selectedMission.id);
-    if (currentIndex >= 0 && currentIndex < MISSIONS.length - 1) {
-      MISSIONS[currentIndex + 1].unlocked = true;
-    }
-    selectedMission.completed = true;
+    // Linear Unlock: Mark current completed & unlock the immediately next mission in chain
+    setMissions(prevMissions => {
+      const currentIndex = prevMissions.findIndex(m => m.id === selectedMission.id);
+      return prevMissions.map((m, idx) => {
+        if (m.id === selectedMission.id) {
+          return { ...m, completed: true };
+        }
+        if (currentIndex !== -1 && idx === currentIndex + 1) {
+          return { ...m, unlocked: true };
+        }
+        return m;
+      });
+    });
 
     setGameResult({ isVictory: true, stats });
   };
@@ -137,6 +173,7 @@ export default function App() {
           }}
           credits={credits}
           cores={cores}
+          missions={missions}
         />
       )}
 
@@ -196,6 +233,10 @@ export default function App() {
           isVictory={gameResult.isVictory}
           mission={selectedMission}
           stats={gameResult.stats}
+          nextMissionTitle={(() => {
+            const curIdx = missions.findIndex(m => m.id === selectedMission.id);
+            return curIdx >= 0 && curIdx < missions.length - 1 ? missions[curIdx + 1].title : undefined;
+          })()}
           onRetry={() => {
             setGameResult(null);
             setScreen('title');

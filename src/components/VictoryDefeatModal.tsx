@@ -9,6 +9,7 @@ interface VictoryDefeatModalProps {
   stats: CombatStats;
   onRetry: () => void;
   onContinue: () => void;
+  nextMissionTitle?: string;
 }
 
 export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
@@ -16,11 +17,12 @@ export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
   mission,
   stats,
   onRetry,
-  onContinue
+  onContinue,
+  nextMissionTitle
 }) => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 select-none animate-in fade-in duration-200">
-      <div className={`w-full max-w-[340px] bg-[#120a06] border rounded-2xl p-4.5 shadow-2xl text-center flex flex-col items-center ${
+      <div className={`w-full max-w-[350px] bg-[#120a06] border rounded-2xl p-4.5 shadow-2xl text-center flex flex-col items-center ${
         isVictory ? 'border-[#4dffc7]/40 shadow-[#4dffc7]/10' : 'border-[#ff4757]/40 shadow-[#ff4757]/10'
       }`}>
         {/* Victory/Defeat Icon */}
@@ -46,7 +48,7 @@ export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
 
         {/* Rewards Earned (If victory) */}
         {isVictory && (
-          <div className="w-full bg-[#1c0f08] border border-[#381f12] rounded-xl py-2 px-3 mb-3 flex items-center justify-around font-mono text-[11px]">
+          <div className="w-full bg-[#1c0f08] border border-[#381f12] rounded-xl py-2 px-3 mb-2.5 flex items-center justify-around font-mono text-[11px]">
             <div className="flex items-center gap-1.5 text-[#ffb454]">
               <Zap className="w-3.5 h-3.5 fill-[#ffb454]" />
               <span className="font-bold">+{mission.rewardCredits} CR</span>
@@ -56,6 +58,14 @@ export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
               <Shield className="w-3.5 h-3.5 fill-[#4dffc7]" />
               <span className="font-bold">+{mission.rewardCores} NÚCLEOS</span>
             </div>
+          </div>
+        )}
+
+        {/* Next Mission Unlocked Notification */}
+        {isVictory && nextMissionTitle && (
+          <div className="w-full bg-[#142319] border border-[#2ed573]/40 rounded-xl p-2 mb-3 text-[10px] font-mono text-[#2ed573] flex items-center justify-center gap-1.5 shadow-sm animate-pulse">
+            <span>🔓</span>
+            <span className="font-bold">¡SIGUIENTE SECTOR DESBLOQUEADO!</span>
           </div>
         )}
 
@@ -88,7 +98,7 @@ export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
               sound.playButtonClick();
               onRetry();
             }}
-            className="flex-1 py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#fdf3ec] font-mono text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors"
+            className="flex-1 py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#fdf3ec] font-mono text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" /> REINTENTAR
           </button>
@@ -98,7 +108,7 @@ export const VictoryDefeatModal: React.FC<VictoryDefeatModalProps> = ({
               sound.playButtonClick();
               onContinue();
             }}
-            className={`flex-1 py-2.5 font-bold font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-transform active:scale-95 ${
+            className={`flex-1 py-2.5 font-bold font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer ${
               isVictory
                 ? 'bg-gradient-to-r from-[#4dffc7] to-[#2ed573] text-black shadow-[#4dffc7]/20'
                 : 'bg-[#ff9d42] text-black'

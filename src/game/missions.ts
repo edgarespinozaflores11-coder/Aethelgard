@@ -83,22 +83,22 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: 'mission_survival',
-    title: 'Protocolo Égida: Arena Roja Infinita',
+    title: 'Protocolo Égida: Supervivencia Infinita (2:30)',
     subtitle: 'La Última Línea de Resistencia Marciana',
     type: 'survival',
     difficulty: 5,
     rewardCredits: 1800,
     rewardCores: 10,
-    description: 'Enfréntate a oleadas infinitas de invasores en un colosal campo de batalla marciano. ¿Cuánto tiempo logrará resistir tu escuadrón?',
-    briefing: 'Un desafío extremo en un mapa amplio con terreno rocoso. Pon a prueba tus tácticas y sinergias con recompensas continuas.',
+    description: 'Enfréntate a las oleadas biocibernéticas en un colosal campo de batalla marciano. ¡Resiste con vida durante 2 minutos y 30 segundos (2:30) hasta que el contador llegue a 0 para ganar la misión y extraer!',
+    briefing: 'Un asalto incesante se aproxima sobre la arena roja. La nave de extracción dimensional llegará exactamente en 2:30 minutos. Defiende tu posición y resiste con tu escuadrón hasta que el contador llegue a 0.',
     objectives: [
-      'Sobrevive el mayor número de oleadas posibles',
-      'Obtén la máxima puntuación en el ranking',
-      'Desata combos masivos de Sinergia'
+      'Sobrevive 2:30 minutos ante las oleadas continuas',
+      'Mantén con vida a tu líder y aprovecha las sinergias',
+      '¡Al llegar el contador a 0:00 ganas la misión y extraes!'
     ],
     worldSize: { width: 2800, height: 2800 },
     theme: 'mars_red_plains',
-    unlocked: true,
+    unlocked: false,
     completed: false
   }
 ];
