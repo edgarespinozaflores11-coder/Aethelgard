@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Play, RotateCcw, Home, Volume2, VolumeX, HelpCircle } from 'lucide-react';
+import { Play, RotateCcw, Home, Volume2, VolumeX, HelpCircle, Sliders, Shield, Heart, Zap, Crosshair, Sparkles } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
+import { CombatSettings, EnemyDensityOption, ResistanceOption, HealthDropOption } from '../types/game';
+import { getSavedCombatSettings, saveCombatSettings } from '../game/combatSettings';
 
 interface PauseModalProps {
   onResume: () => void;
@@ -9,6 +11,7 @@ interface PauseModalProps {
   onAbort: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  onUpdateCombatSettings?: (settings: Partial<CombatSettings>) => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -16,69 +19,297 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onRestart,
   onAbort,
   isMuted,
-  onToggleMute
+  onToggleMute,
+  onUpdateCombatSettings
 }) => {
   const [showTutorial, setShowTutorial] = useState(false);
+  const [settings, setSettings] = useState<CombatSettings>(() => getSavedCombatSettings());
+  const [activeTab, setActiveTab] = useState<'menu' | 'balance'>('menu');
+
+  const updateSetting = <K extends keyof CombatSettings>(key: K, value: CombatSettings[K]) => {
+    const updated = { ...settings, [key]: value };
+    setSettings(updated);
+    saveCombatSettings(updated);
+    if (onUpdateCombatSettings) {
+      onUpdateCombatSettings({ [key]: value });
+    }
+  };
 
   return (
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 select-none">
-        <div className="w-full max-w-sm bg-[#120a06] border border-[#3d2416] rounded-3xl p-6 shadow-2xl text-center flex flex-col items-center">
-          <h2 className="text-xl font-bold uppercase tracking-wider text-[#fdf3ec] mb-1">Misión Pausada</h2>
-          <p className="text-xs font-mono text-[#a3846f] mb-6">Planeta Aethelgard · Red Táctica En Espera</p>
+        <div className="w-full max-w-md bg-[#120a06] border border-[#3d2416] rounded-3xl p-5 sm:p-6 shadow-2xl text-center flex flex-col items-center max-h-[92vh] overflow-y-auto">
+          {/* Header */}
+          <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wider text-[#fdf3ec] mb-1">
+            Misión Pausada
+          </h2>
+          <p className="text-[11px] font-mono text-[#a3846f] mb-4">
+            Planeta Aethelgard · Red Táctica En Espera
+          </p>
 
-          <div className="w-full space-y-3">
+          {/* Navigation Tabs */}
+          <div className="w-full grid grid-cols-2 gap-2 mb-4">
             <button
               onClick={() => {
                 sound.playButtonClick();
-                onResume();
+                setActiveTab('menu');
               }}
-              className="w-full py-3 bg-[#ff9d42] hover:bg-[#ffaa54] text-black font-bold font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+              className={`py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'menu'
+                  ? 'bg-[#ff9d42] text-black shadow-md'
+                  : 'bg-[#1c0f08] border border-[#381f12] text-[#a3846f] hover:text-[#fdf3ec]'
+              }`}
             >
-              <Play className="w-4 h-4 fill-black" /> REANUDAR
+              OPCIONES PRINCIPALES
             </button>
-
             <button
               onClick={() => {
                 sound.playButtonClick();
-                setShowTutorial(true);
+                setActiveTab('balance');
               }}
-              className="w-full py-2.5 bg-[#29170e] hover:bg-[#3d2416] border border-[#ff7728] text-[#ffb454] font-mono text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+              className={`py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                activeTab === 'balance'
+                  ? 'bg-[#2ed573] text-black shadow-md'
+                  : 'bg-[#1c0f08] border border-[#381f12] text-[#2ed573] hover:bg-[#1f3a2b]'
+              }`}
             >
-              <HelpCircle className="w-4 h-4 text-[#ff9d42]" /> GUÍA TÁCTICA & TUTORIAL
-            </button>
-
-            <button
-              onClick={() => {
-                sound.playButtonClick();
-                onToggleMute();
-              }}
-              className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#fdf3ec] font-mono text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              {isMuted ? <VolumeX className="w-4 h-4 text-[#ff4757]" /> : <Volume2 className="w-4 h-4 text-[#4dffc7]" />}
-              SONIDO: {isMuted ? 'SILENCIADO' : 'ACTIVADO'}
-            </button>
-
-            <button
-              onClick={() => {
-                sound.playButtonClick();
-                onRestart();
-              }}
-              className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#a3846f] hover:text-[#fdf3ec] font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" /> REINICIAR MISIÓN
-            </button>
-
-            <button
-              onClick={() => {
-                sound.playButtonClick();
-                onAbort();
-              }}
-              className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#ff4757] font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <Home className="w-4 h-4" /> ABORTAR A BASE
+              <Sliders className="w-3.5 h-3.5" />
+              <span>AJUSTES DE DIFICULTAD</span>
             </button>
           </div>
+
+          {activeTab === 'menu' ? (
+            <div className="w-full space-y-2.5">
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onResume();
+                }}
+                className="w-full py-3 bg-[#ff9d42] hover:bg-[#ffaa54] text-black font-bold font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-black" /> REANUDAR MISIÓN
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  setShowTutorial(true);
+                }}
+                className="w-full py-2.5 bg-[#29170e] hover:bg-[#3d2416] border border-[#ff7728] text-[#ffb454] font-mono text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+              >
+                <HelpCircle className="w-4 h-4 text-[#ff9d42]" /> GUÍA TÁCTICA & TUTORIAL
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onToggleMute();
+                }}
+                className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#fdf3ec] font-mono text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                {isMuted ? <VolumeX className="w-4 h-4 text-[#ff4757]" /> : <Volume2 className="w-4 h-4 text-[#4dffc7]" />}
+                SONIDO: {isMuted ? 'SILENCIADO' : 'ACTIVADO'}
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onRestart();
+                }}
+                className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#a3846f] hover:text-[#fdf3ec] font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" /> REINICIAR MISIÓN
+              </button>
+
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onAbort();
+                }}
+                className="w-full py-2.5 bg-[#1c0f08] hover:bg-[#2b170c] border border-[#381f12] text-[#ff4757] font-mono text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Home className="w-4 h-4" /> ABORTAR A BASE
+              </button>
+            </div>
+          ) : (
+            <div className="w-full space-y-3 text-left">
+              {/* Enemy Swarm Density */}
+              <div className="p-3 bg-[#180d07] border border-[#381f12] rounded-2xl">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold font-mono text-[#ffb454] flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-[#ff9d42]" /> Densidad de Enemigos
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'horde', label: 'Horda (100%)', desc: 'Máximo' },
+                    { id: 'tactical', label: 'Táctica (75%)', desc: 'Recomendado' },
+                    { id: 'light', label: 'Ligera (55%)', desc: 'Reducida' }
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        sound.playButtonClick();
+                        updateSetting('enemyDensity', opt.id as EnemyDensityOption);
+                      }}
+                      className={`p-2 rounded-xl text-center font-mono transition-all cursor-pointer ${
+                        settings.enemyDensity === opt.id
+                          ? 'bg-[#ff9d42] text-black font-bold shadow-md'
+                          : 'bg-[#24130b] text-[#a3846f] hover:text-[#fdf3ec] border border-[#3d2416]'
+                      }`}
+                    >
+                      <div className="text-[10px] leading-tight">{opt.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Character Resistance / Defense */}
+              <div className="p-3 bg-[#180d07] border border-[#381f12] rounded-2xl">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold font-mono text-[#4dffc7] flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 text-[#4dffc7]" /> Blindaje y Resistencia
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'reinforced', label: 'Reforzado (-40% daño)' },
+                    { id: 'standard', label: 'Estándar (100%)' },
+                    { id: 'hardcore', label: 'Hardcore (+30% daño)' }
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        sound.playButtonClick();
+                        updateSetting('resistance', opt.id as ResistanceOption);
+                      }}
+                      className={`p-2 rounded-xl text-center font-mono transition-all cursor-pointer ${
+                        settings.resistance === opt.id
+                          ? 'bg-[#4dffc7] text-black font-bold shadow-md'
+                          : 'bg-[#24130b] text-[#a3846f] hover:text-[#fdf3ec] border border-[#3d2416]'
+                      }`}
+                    >
+                      <div className="text-[10px] leading-tight">{opt.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Health Nanite Drops */}
+              <div className="p-3 bg-[#180d07] border border-[#381f12] rounded-2xl">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs font-bold font-mono text-[#2ed573] flex items-center gap-1.5">
+                    <Heart className="w-3.5 h-3.5 text-[#2ed573]" /> Drops de Nanobots Curativos
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'abundant', label: 'Abundantes (+45%)' },
+                    { id: 'frequent', label: 'Normales (28%)' },
+                    { id: 'scarce', label: 'Escasos (12%)' }
+                  ].map(opt => (
+                    <button
+                      key={opt.id}
+                      onClick={() => {
+                        sound.playButtonClick();
+                        updateSetting('healthDrops', opt.id as HealthDropOption);
+                      }}
+                      className={`p-2 rounded-xl text-center font-mono transition-all cursor-pointer ${
+                        settings.healthDrops === opt.id
+                          ? 'bg-[#2ed573] text-black font-bold shadow-md'
+                          : 'bg-[#24130b] text-[#a3846f] hover:text-[#fdf3ec] border border-[#3d2416]'
+                      }`}
+                    >
+                      <div className="text-[10px] leading-tight">{opt.label}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Passive Toggles */}
+              <div className="p-3 bg-[#180d07] border border-[#381f12] rounded-2xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-mono text-[#fdf3ec]">
+                    <div className="font-bold flex items-center gap-1.5 text-[#ffd700]">
+                      <Sparkles className="w-3 h-3" /> Desfibrilador de Emergencia
+                    </div>
+                    <div className="text-[10px] text-[#a3846f]">Revive 1 vez al morir con 50% HP e invulnerabilidad</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sound.playButtonClick();
+                      updateSetting('emergencyShield', !settings.emergencyShield);
+                    }}
+                    className={`px-3 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer transition-all ${
+                      settings.emergencyShield
+                        ? 'bg-[#ffd700] text-black'
+                        : 'bg-[#24130b] text-[#a3846f] border border-[#381f12]'
+                    }`}
+                  >
+                    {settings.emergencyShield ? 'SÍ' : 'NO'}
+                  </button>
+                </div>
+
+                <div className="h-px bg-[#29170e]" />
+
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-mono text-[#fdf3ec]">
+                    <div className="font-bold flex items-center gap-1.5 text-[#2ed573]">
+                      <Heart className="w-3 h-3" /> Regeneración Pasiva
+                    </div>
+                    <div className="text-[10px] text-[#a3846f]">Cura +5 HP/s tras 3.5s sin recibir daño</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sound.playButtonClick();
+                      updateSetting('passiveRegen', !settings.passiveRegen);
+                    }}
+                    className={`px-3 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer transition-all ${
+                      settings.passiveRegen
+                        ? 'bg-[#2ed573] text-black'
+                        : 'bg-[#24130b] text-[#a3846f] border border-[#381f12]'
+                    }`}
+                  >
+                    {settings.passiveRegen ? 'SÍ' : 'NO'}
+                  </button>
+                </div>
+
+                <div className="h-px bg-[#29170e]" />
+
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-mono text-[#fdf3ec]">
+                    <div className="font-bold flex items-center gap-1.5 text-[#ff9d42]">
+                      <Crosshair className="w-3 h-3" /> Auto-Apuntado Asistido
+                    </div>
+                    <div className="text-[10px] text-[#a3846f]">Apunta automáticamente al enemigo más cercano</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sound.playButtonClick();
+                      updateSetting('autoAim', !settings.autoAim);
+                    }}
+                    className={`px-3 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer transition-all ${
+                      settings.autoAim
+                        ? 'bg-[#ff9d42] text-black'
+                        : 'bg-[#24130b] text-[#a3846f] border border-[#381f12]'
+                    }`}
+                  >
+                    {settings.autoAim ? 'SÍ' : 'NO'}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onResume();
+                }}
+                className="w-full py-2.5 bg-[#2ed573] hover:bg-[#34e77f] text-black font-bold font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer mt-2"
+              >
+                <Play className="w-4 h-4 fill-black" /> APLICAR & CONTINUAR
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -88,3 +319,4 @@ export const PauseModal: React.FC<PauseModalProps> = ({
     </>
   );
 };
+

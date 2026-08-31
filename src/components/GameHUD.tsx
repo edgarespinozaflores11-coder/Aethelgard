@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CHARACTERS } from '../game/characters';
 import { TacticalOrder } from '../types/game';
-import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward } from 'lucide-react';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 
@@ -77,23 +77,89 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 mmCtx.fillStyle = '#ff9d42';
               }
               mmCtx.beginPath();
-              mmCtx.arc(c.x * scaleX, c.y * scaleY, c.isActive ? 4 : 3, 0, Math.PI * 2);
+              mmCtx.arc(c.x * scaleX, c.y * scaleY, c.isActive ? 4.5 : 3, 0, Math.PI * 2);
               mmCtx.fill();
               if (c.isActive) {
                 mmCtx.strokeStyle = '#ffffff';
-                mmCtx.lineWidth = 1;
+                mmCtx.lineWidth = 1.2;
                 mmCtx.stroke();
               }
             }
           });
 
-          // Draw Enemies
-          engine.enemies.forEach(e => {
-            mmCtx.fillStyle = e.type === 'boss_behemoth' ? '#ff2d55' : '#ff4757';
+          // Draw Extraction Portal (when open)
+          if (engine.extractionPortal && engine.extractionPortal.isOpen) {
+            const portalPulse = Math.sin(Date.now() * 0.006) * 1.5;
+            mmCtx.fillStyle = '#4dffc7';
             mmCtx.beginPath();
-            mmCtx.arc(e.x * scaleX, e.y * scaleY, e.type === 'boss_behemoth' ? 4.5 : 2, 0, Math.PI * 2);
+            mmCtx.arc(engine.extractionPortal.x * scaleX, engine.extractionPortal.y * scaleY, 5 + portalPulse, 0, Math.PI * 2);
             mmCtx.fill();
+            mmCtx.strokeStyle = '#ffffff';
+            mmCtx.lineWidth = 1.2;
+            mmCtx.stroke();
+          }
+
+          // Draw Enemies & Golden Martian Cannon Generators
+          engine.enemies.forEach(e => {
+            if (e.type === 'generator') {
+              // --- GOLDEN MARTIAN CANNON / GENERATOR (HIGH VISIBILITY BEACON) ---
+              const time = Date.now() * 0.005;
+              const pulse = 1 + Math.sin(time * 2) * 0.3;
+              
+              // Pulsing Gold Radar Halo
+              mmCtx.save();
+              mmCtx.fillStyle = 'rgba(255, 215, 0, 0.4)';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 7 * pulse, 0, Math.PI * 2);
+              mmCtx.fill();
+
+              // Solid Gold Core Icon
+              mmCtx.fillStyle = '#ffd700';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 4, 0, Math.PI * 2);
+              mmCtx.fill();
+              mmCtx.strokeStyle = '#ffffff';
+              mmCtx.lineWidth = 1.2;
+              mmCtx.stroke();
+              mmCtx.restore();
+            } else if (e.type === 'boss_behemoth') {
+              mmCtx.fillStyle = '#ff2d55';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 5, 0, Math.PI * 2);
+              mmCtx.fill();
+              mmCtx.strokeStyle = '#ffffff';
+              mmCtx.lineWidth = 1;
+              mmCtx.stroke();
+            } else {
+              mmCtx.fillStyle = '#ff4757';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 2, 0, Math.PI * 2);
+              mmCtx.fill();
+            }
           });
+
+          // Draw Escort Titan in Vibrant Emerald Green
+          if (engine.escortTitan && engine.escortTitan.hp > 0) {
+            const time = Date.now() * 0.005;
+            const pulse = 1 + Math.sin(time * 2.5) * 0.35;
+            
+            // Pulsing Emerald Radar Halo
+            mmCtx.save();
+            mmCtx.fillStyle = 'rgba(46, 213, 115, 0.45)';
+            mmCtx.beginPath();
+            mmCtx.arc(engine.escortTitan.x * scaleX, engine.escortTitan.y * scaleY, 7.5 * pulse, 0, Math.PI * 2);
+            mmCtx.fill();
+
+            // Solid Emerald Core Icon with White Rim
+            mmCtx.fillStyle = '#2ed573';
+            mmCtx.beginPath();
+            mmCtx.arc(engine.escortTitan.x * scaleX, engine.escortTitan.y * scaleY, 4.5, 0, Math.PI * 2);
+            mmCtx.fill();
+            mmCtx.strokeStyle = '#ffffff';
+            mmCtx.lineWidth = 1.2;
+            mmCtx.stroke();
+            mmCtx.restore();
+          }
 
           // Draw Allies
           engine.allies.forEach(a => {
@@ -131,6 +197,82 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const handleCastLeaderUlt = () => {
     engine.triggerUltimate(leaderDef.id);
   };
+
+  // Compute off-screen objective radar waypoints
+  const offscreenObjectives: {
+    id: string;
+    label: string;
+    distMeters: number;
+    angle: number;
+    screenX: number;
+    screenY: number;
+    color: string;
+  }[] = [];
+
+  const screenW = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const screenH = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const halfW = screenW / 2;
+  const halfH = screenH / 2;
+  const edgeMarginX = 70;
+  const edgeMarginY = 70;
+
+  const checkAndAddBeacon = (id: string, wx: number, wy: number, label: string, color: string) => {
+    const camDx = wx - engine.camera.x;
+    const camDy = wy - engine.camera.y;
+    const isOffScreen =
+      Math.abs(camDx) > halfW - edgeMarginX || Math.abs(camDy) > halfH - edgeMarginY;
+
+    if (isOffScreen) {
+      const angle = Math.atan2(camDy, camDx);
+      const screenX = Math.max(
+        edgeMarginX,
+        Math.min(screenW - edgeMarginX, halfW + Math.cos(angle) * (halfW - edgeMarginX))
+      );
+      const screenY = Math.max(
+        edgeMarginY,
+        Math.min(screenH - edgeMarginY, halfH + Math.sin(angle) * (halfH - edgeMarginY))
+      );
+      const dist = Math.hypot(wx - engine.playerPos.x, wy - engine.playerPos.y);
+      const distMeters = Math.round(dist / 15);
+
+      offscreenObjectives.push({
+        id,
+        label,
+        distMeters,
+        angle,
+        screenX,
+        screenY,
+        color
+      });
+    }
+  };
+
+  // Add Sabotage Martian Cannons (Generators)
+  if (engine.mission.type === 'sabotage') {
+    engine.enemies.forEach(e => {
+      if (e.type === 'generator' && e.hp > 0) {
+        checkAndAddBeacon(e.id, e.x, e.y, 'CAÑÓN MARCIANO', '#ffd700');
+      }
+    });
+  }
+
+  // Add Escort Titan (Green Beacon)
+  if (engine.mission.type === 'escort' && engine.escortTitan && engine.escortTitan.hp > 0) {
+    checkAndAddBeacon('titan', engine.escortTitan.x, engine.escortTitan.y, 'TITÁN ANCESTRAL', '#2ed573');
+  }
+
+  // Add Active Defense Core
+  if (engine.mission.type === 'defense') {
+    const activeCore = engine.cores.find(c => c.isActive && c.hp > 0);
+    if (activeCore) {
+      checkAndAddBeacon(activeCore.id, activeCore.x, activeCore.y, activeCore.name, '#ffd700');
+    }
+  }
+
+  // Add Extraction Portal (when open)
+  if (engine.extractionPortal && engine.extractionPortal.isOpen) {
+    checkAndAddBeacon('portal', engine.extractionPortal.x, engine.extractionPortal.y, 'PORTAL DE EXTRACCIÓN', '#4dffc7');
+  }
 
   return (
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-2 sm:p-3 z-20 select-none">
@@ -206,12 +348,39 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 ? 'JEFE'
                 : engine.mission.type === 'sabotage'
                 ? 'SABOTAJE'
+                : engine.mission.type === 'escort'
+                ? 'ESCOLTA'
                 : 'MISIÓN'}
             </span>
             <span className="w-px h-2.5 bg-[#381f12]" />
             <span className="text-[#4dffc7] font-semibold text-[9px] sm:text-[11px]">
               ENEMIGOS: {engine.enemies.length + engine.enemiesToSpawnInWave}
             </span>
+
+            {/* Escort Titan Objective Counter in Emerald Green */}
+            {engine.mission.type === 'escort' && engine.escortTitan && (
+              <>
+                <span className="w-px h-2.5 bg-[#381f12]" />
+                <span className="text-[#2ed573] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5">
+                  <Shield className="w-3 h-3 text-[#2ed573]" />
+                  <span>TITÁN: {Math.round((engine.escortTitan.hp / engine.escortTitan.maxHp) * 100)}%</span>
+                  <span className="text-[#55efc4] font-normal text-[8px] sm:text-[10px] bg-[#142b1f] px-1.5 py-0.5 rounded border border-[#2ed573]/30">
+                    💚 {Math.ceil(engine.escortTitan.healTimer)}s
+                  </span>
+                </span>
+              </>
+            )}
+
+            {/* Sabotage Martian Cannons Objective Counter in Gold */}
+            {engine.mission.type === 'sabotage' && (
+              <>
+                <span className="w-px h-2.5 bg-[#381f12]" />
+                <span className="text-[#ffd700] font-bold text-[9px] sm:text-[11px] flex items-center gap-1 animate-pulse">
+                  <Target className="w-3 h-3 text-[#ffd700]" />
+                  CAÑONES: {3 - engine.enemies.filter(e => e.type === 'generator').length}/3
+                </span>
+              </>
+            )}
           </div>
 
           {/* Tactical Orders Bar */}
@@ -431,6 +600,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </button>
       </div>
+
+      {/* Off-screen Objective Radar Waypoint Beacons */}
+      {offscreenObjectives.map((beacon) => (
+        <div
+          key={beacon.id}
+          style={{
+            left: `${beacon.screenX}px`,
+            top: `${beacon.screenY}px`,
+            transform: 'translate(-50%, -50%)',
+            borderColor: beacon.color,
+            color: beacon.color,
+            boxShadow: `0 0 15px ${beacon.color}55`
+          }}
+          className="absolute z-30 pointer-events-auto flex items-center gap-1.5 px-2 py-1 bg-[#140b07]/95 border rounded-full backdrop-blur-sm font-mono text-[9px] sm:text-[10px] font-bold animate-pulse cursor-default select-none shadow-md"
+        >
+          <div
+            style={{
+              transform: `rotate(${beacon.angle}rad)`
+            }}
+            className="w-3.5 h-3.5 flex items-center justify-center text-xs leading-none shrink-0"
+          >
+            ▶
+          </div>
+          <Target className="w-3 h-3 shrink-0" />
+          <span className="truncate max-w-[90px] sm:max-w-[120px]">{beacon.label}</span>
+          <span
+            style={{
+              backgroundColor: `${beacon.color}25`,
+              color: '#ffffff'
+            }}
+            className="font-black text-[8px] sm:text-[9px] px-1 py-0.2 rounded"
+          >
+            {beacon.distMeters}m
+          </span>
+        </div>
+      ))}
 
       {/* Tactical Tutorial Modal */}
       {isTutorialOpen && (

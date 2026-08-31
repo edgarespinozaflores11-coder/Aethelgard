@@ -1,8 +1,9 @@
-import { CharacterDef, MissionDef, PlayerSquadMember, TacticalOrder, CombatStats, UpgradeItem } from '../types/game';
+import { CharacterDef, MissionDef, PlayerSquadMember, TacticalOrder, CombatStats, UpgradeItem, CombatSettings, HealthPickup } from '../types/game';
 import { CHARACTERS } from './characters';
 import { checkSynergyInteraction } from './synergies';
 import { sound } from './audio';
 import { drawProceduralCharacter, drawProceduralEnemy } from './characterRenderer';
+import { getSavedCombatSettings, saveCombatSettings } from './combatSettings';
 
 export interface Projectile {
   id: string;
@@ -138,6 +139,9 @@ export interface EscortTitan {
   speed: number;
   waypoints: { x: number; y: number }[];
   currentWaypointIdx: number;
+  healCooldown: number;
+  healTimer: number;
+  healPulseAnim: number;
 }
 
 export class GameEngine {
@@ -178,6 +182,10 @@ export class GameEngine {
   public extractionPortal: ExtractionPortal | null = null;
   public escortTitan: EscortTitan | null = null;
   public mountains: MountainDef[] = [];
+  public healthPickups: HealthPickup[] = [];
+  public emergencyShieldAvailable: boolean = true;
+  public timeSinceLastDamageTaken: number = 10;
+  public combatSettings: CombatSettings = getSavedCombatSettings();
 
   // Boss state
   public bossState: {
@@ -372,7 +380,7 @@ export class GameEngine {
       this.waveActive = false;
       this.addFloatingText('SELECCIONA EL PRIMER NÚCLEO A DEFENDER', this.playerPos.x, this.playerPos.y - 60, '#ff9d42', 20, true);
     } else if (this.mission.type === 'sabotage') {
-      // Create 3 Enemy Generators in Martian Outposts
+      // Create 3 Enemy Generators in Martian Outposts (Cañones Marcianos - Marcados en Dorado)
       const genPositions = [
         { x: W * 0.25, y: H * 0.25 },
         { x: W * 0.75, y: H * 0.25 },
@@ -386,11 +394,11 @@ export class GameEngine {
           y: pos.y,
           vx: 0,
           vy: 0,
-          radius: 40,
+          radius: 42,
           hp: 550,
           maxHp: 550,
           speed: 0,
-          color: '#ff3838',
+          color: '#ffd700',
           damage: 18,
           fireCooldown: 1800,
           fireTimer: 1000 + idx * 500,
@@ -408,17 +416,23 @@ export class GameEngine {
           maxShieldHp: 250
         });
       });
+      this.addFloatingText('🎯 OBJETIVO: DESTRUYE LOS 3 CAÑONES MARCIANOS (EN DORADO EN EL MAPA)', this.playerPos.x, this.playerPos.y - 60, '#ffd700', 18, true);
       this.startNextWave();
     } else if (this.mission.type === 'escort') {
+      const diffScale = 1 + (this.mission.difficulty - 1) * 0.25;
+      const titanHp = Math.round(3400 * diffScale);
       this.escortTitan = {
         x: W * 0.15,
         y: H / 2,
-        radius: 44,
-        hp: 750,
-        maxHp: 750,
+        radius: 46,
+        hp: titanHp,
+        maxHp: titanHp,
         targetX: W * 0.85,
         targetY: H / 2,
-        speed: 32,
+        speed: 34,
+        healCooldown: 7.0,
+        healTimer: 7.0,
+        healPulseAnim: 0,
         waypoints: [
           { x: W * 0.15, y: H / 2 },
           { x: W * 0.35, y: H * 0.3 },
@@ -427,6 +441,7 @@ export class GameEngine {
         ],
         currentWaypointIdx: 0
       };
+      this.addFloatingText('🛡️ ESCOLTA AL TITÁN (3400 HP - EMITE ONDAS DE CURACIÓN CADA 7s)', this.playerPos.x, this.playerPos.y - 60, '#2ed573', 18, true);
       this.startNextWave();
     } else if (this.mission.type === 'boss_hunt') {
       this.spawnBoss();
@@ -511,6 +526,7 @@ export class GameEngine {
 
   private spawnBoss() {
     const W = this.mission.worldSize.width;
+    const diffScale = 1 + (this.mission.difficulty - 1) * 0.3;
     
     this.enemies.push({
       id: 'boss_behemoth_1',
@@ -519,16 +535,16 @@ export class GameEngine {
       y: 450,
       vx: 0,
       vy: 0,
-      radius: 60,
-      hp: 2200,
-      maxHp: 2200,
-      speed: 38,
+      radius: 65,
+      hp: Math.round(3600 * diffScale),
+      maxHp: Math.round(3600 * diffScale),
+      speed: 48,
       color: '#ff2d55',
-      damage: 45,
-      fireCooldown: 1200,
-      fireTimer: 500,
+      damage: Math.round(48 * diffScale),
+      fireCooldown: 1000,
+      fireTimer: 400,
       isRanged: true,
-      range: 480,
+      range: 550,
       isRooted: false,
       rootTimer: 0,
       isSapCovered: false,
@@ -537,29 +553,50 @@ export class GameEngine {
       markTimer: 0,
       rotation: 0,
       flashTimer: 0,
-      shieldHp: 700,
-      maxShieldHp: 700
+      shieldHp: Math.round(900 * diffScale),
+      maxShieldHp: Math.round(900 * diffScale)
     });
 
     this.bossState = {
       phase: 1,
       attackPatternTimer: 0,
       shieldDrones: [
-        { x: W / 2 - 90, y: 450, angle: 0, hp: 140 },
-        { x: W / 2 + 90, y: 450, angle: Math.PI, hp: 140 },
-        { x: W / 2, y: 450 - 90, angle: Math.PI / 2, hp: 140 },
-        { x: W / 2, y: 450 + 90, angle: (3 * Math.PI) / 2, hp: 140 }
+        { x: W / 2 - 95, y: 450, angle: 0, hp: 180 },
+        { x: W / 2 + 95, y: 450, angle: Math.PI, hp: 180 },
+        { x: W / 2, y: 450 - 95, angle: Math.PI / 2, hp: 180 },
+        { x: W / 2, y: 450 + 95, angle: (3 * Math.PI) / 2, hp: 180 }
       ]
     };
   }
 
+  public updateCombatSettings(newSettings: Partial<CombatSettings>) {
+    this.combatSettings = { ...this.combatSettings, ...newSettings };
+    saveCombatSettings(this.combatSettings);
+    if (this.onStateChange) this.onStateChange();
+  }
+
+  private getEffectiveIncomingDamage(baseDmg: number): number {
+    let mult = 1.0;
+    if (this.combatSettings.resistance === 'reinforced') {
+      mult = 0.6; // 40% damage reduction
+    } else if (this.combatSettings.resistance === 'hardcore') {
+      mult = 1.3; // 30% extra damage
+    }
+    return Math.max(1, Math.round(baseDmg * mult));
+  }
+
   public startNextWave() {
     this.waveActive = true;
-    const count = 6 + this.currentWave * 4 + this.mission.difficulty * 3;
+    let densityMult = 0.75;
+    if (this.combatSettings.enemyDensity === 'horde') densityMult = 1.0;
+    else if (this.combatSettings.enemyDensity === 'light') densityMult = 0.55;
+
+    const baseCount = 8 + this.currentWave * 5 + this.mission.difficulty * 4;
+    const count = Math.max(5, Math.round(baseCount * densityMult));
     this.enemiesToSpawnInWave = count;
-    this.waveSpawnTimer = 250;
+    this.waveSpawnTimer = 200;
     
-    this.addFloatingText(`¡OLEADA ${this.currentWave} INICIADA!`, this.playerPos.x, this.playerPos.y - 60, '#ffbe76', 22, true);
+    this.addFloatingText(`¡OLEADA ${this.currentWave} INICIADA! (${count} ENEMIGOS)`, this.playerPos.x, this.playerPos.y - 60, '#ffbe76', 22, true);
     sound.playAbilityCast('plasma');
   }
 
@@ -628,10 +665,24 @@ export class GameEngine {
 
     this.globalTime += dt;
     this.stats.timeSurvivedSeconds += dt;
+    this.timeSinceLastDamageTaken += dt;
     if (this.screenShake > 0) this.screenShake -= dt;
     if (this.orderTimer > 0) this.orderTimer -= dt;
     if (this.synergyOrderCdRemaining > 0) {
       this.synergyOrderCdRemaining = Math.max(0, this.synergyOrderCdRemaining - dt);
+    }
+
+    // Out-of-Combat Passive Health Regeneration (+5 HP/s after 3.5s without taking damage)
+    if (this.combatSettings.passiveRegen && this.timeSinceLastDamageTaken > 3.5) {
+      const leader = this.squadMembers[0];
+      if (leader.isAlive && leader.currentHp < leader.maxHp) {
+        leader.currentHp = Math.min(leader.maxHp, leader.currentHp + dt * 5.0);
+      }
+      this.allies.forEach(a => {
+        if (a.memberState.isAlive && a.memberState.currentHp < a.memberState.maxHp) {
+          a.memberState.currentHp = Math.min(a.memberState.maxHp, a.memberState.currentHp + dt * 3.5);
+        }
+      });
     }
 
     // Core Preparation Countdown (25s delay before enemies arrive)
@@ -713,7 +764,7 @@ export class GameEngine {
       const screenX = this.playerPos.x - this.camera.x + this.canvas.width / 2;
       const screenY = this.playerPos.y - this.camera.y + this.canvas.height / 2;
       aimAngle = Math.atan2(this.mousePos.y - screenY, this.mousePos.x - screenX);
-    } else {
+    } else if (this.combatSettings.autoAim) {
       // 2. Auto-Aim: Target nearest enemy in range automatically
       let nearestDist = 480; // auto-aim radius
       let nearestEnemy: EnemyEntity | null = null;
@@ -765,6 +816,9 @@ export class GameEngine {
 
     // Update Enemies
     this.updateEnemies(dt);
+
+    // Update Health / Nanite Pickups
+    this.updatePickups(dt);
 
     // Update Boss
     this.updateBoss(dt);
@@ -1202,76 +1256,87 @@ export class GameEngine {
     if (this.waveSpawnTimer <= 0) {
       this.spawnSingleEnemy();
       this.enemiesToSpawnInWave--;
-      this.waveSpawnTimer = Math.max(300, 800 - this.currentWave * 80);
+      this.waveSpawnTimer = Math.max(140, 480 - this.currentWave * 45 - this.mission.difficulty * 35);
     }
   }
 
   private spawnSingleEnemy() {
     const W = this.mission.worldSize.width;
     const H = this.mission.worldSize.height;
+    const diffScale = 1 + (this.mission.difficulty - 1) * 0.35;
 
-    // Spawn relative to active core or map edges
+    // Spawn relative to active core, escort titan, or player
     const activeCore = this.cores.find(c => c.isActive && c.hp > 0);
-    let spawnOriginX = W / 2;
-    let spawnOriginY = H / 2;
+    let spawnOriginX = this.playerPos.x;
+    let spawnOriginY = this.playerPos.y;
 
     if (activeCore) {
       spawnOriginX = activeCore.x;
       spawnOriginY = activeCore.y;
+    } else if (this.escortTitan && this.escortTitan.hp > 0) {
+      spawnOriginX = this.escortTitan.x;
+      spawnOriginY = this.escortTitan.y;
     }
 
     const spawnAngle = Math.random() * Math.PI * 2;
-    const spawnDist = 450 + Math.random() * 250;
+    const spawnDist = 420 + Math.random() * 260;
     let x = spawnOriginX + Math.cos(spawnAngle) * spawnDist;
     let y = spawnOriginY + Math.sin(spawnAngle) * spawnDist;
 
     // Clamp inside world bounds
-    x = Math.max(50, Math.min(W - 50, x));
-    y = Math.max(50, Math.min(H - 50, y));
+    x = Math.max(60, Math.min(W - 60, x));
+    y = Math.max(60, Math.min(H - 60, y));
 
     const rand = Math.random();
     let type: EnemyEntity['type'] = 'drone';
-    let hp = 35 + this.currentWave * 8;
-    let speed = 80;
-    let radius = 12;
+    let hp = Math.round((34 + this.currentWave * 7) * diffScale);
+    let speed = 140 + this.mission.difficulty * 5;
+    let radius = 11;
     let color = '#ff4d4d';
-    let damage = 10;
+    let damage = Math.round((8 + this.currentWave * 1.2) * diffScale);
     let isRanged = false;
     let range = 0;
+    let fireCooldown = 1500;
 
-    if (rand < 0.35) {
+    if (rand < 0.38) {
+      // Fast Swarm Drone (Higher numbers, calibrated lower damage so it feels epic without instant death)
       type = 'drone';
-      speed = 115;
-      radius = 10;
-      hp = 28 + this.currentWave * 5;
-      damage = 8;
+      speed = 145 + Math.random() * 20;
+      radius = 11;
+      hp = Math.round((28 + this.currentWave * 6) * diffScale);
+      damage = Math.round((7 + this.currentWave * 1.0) * diffScale);
       color = '#ff6b81';
-    } else if (rand < 0.7) {
+    } else if (rand < 0.72) {
+      // Shock Assault Infantry
       type = 'soldier';
-      speed = 70;
+      speed = 90 + Math.random() * 15;
       radius = 14;
-      hp = 55 + this.currentWave * 12;
-      damage = 14;
+      hp = Math.round((65 + this.currentWave * 14) * diffScale);
+      damage = Math.round((11 + this.currentWave * 1.4) * diffScale);
       color = '#ff4757';
       isRanged = true;
-      range = 240;
-    } else if (rand < 0.9) {
+      range = 280;
+      fireCooldown = 1300;
+    } else if (rand < 0.88) {
+      // Heavy Armored Tank / Mech
       type = 'tank';
-      speed = 42;
+      speed = 52 + Math.random() * 10;
       radius = 22;
-      hp = 160 + this.currentWave * 30;
-      damage = 26;
+      hp = Math.round((220 + this.currentWave * 38) * diffScale);
+      damage = Math.round((18 + this.currentWave * 2.5) * diffScale);
       color = '#7d1830';
       isRanged = false;
     } else {
+      // Long-Range Laser Sniper (Well-telegraphed, calibrated damage)
       type = 'sniper';
-      speed = 48;
+      speed = 65;
       radius = 13;
-      hp = 45 + this.currentWave * 10;
-      damage = 40;
+      hp = Math.round((50 + this.currentWave * 10) * diffScale);
+      damage = Math.round((22 + this.currentWave * 3.0) * diffScale);
       color = '#c44569';
       isRanged = true;
-      range = 400;
+      range = 500;
+      fireCooldown = 2200;
     }
 
     this.enemies.push({
@@ -1287,8 +1352,8 @@ export class GameEngine {
       speed,
       color,
       damage,
-      fireCooldown: type === 'sniper' ? 2400 : 1500,
-      fireTimer: 500 + Math.random() * 1000,
+      fireCooldown,
+      fireTimer: 400 + Math.random() * 800,
       isRanged,
       range,
       isRooted: false,
@@ -1324,13 +1389,44 @@ export class GameEngine {
 
       enemy.fireTimer -= dt * 1000;
 
-      // Determine Target (Active Core > Escort Titan > Player)
+      // Special Behavior: Martian Cannons (Generators) in Sabotage missions
+      if (enemy.type === 'generator') {
+        // Find closest target (player or alive allies)
+        let targetX = this.playerPos.x;
+        let targetY = this.playerPos.y;
+        let targetDist = Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y);
+
+        for (const ally of this.allies) {
+          if (!ally.memberState.isAlive) continue;
+          const ad = Math.hypot(ally.x - enemy.x, ally.y - enemy.y);
+          if (ad < targetDist) {
+            targetDist = ad;
+            targetX = ally.x;
+            targetY = ally.y;
+          }
+        }
+
+        const cannonAngle = Math.atan2(targetY - enemy.y, targetX - enemy.x);
+        enemy.rotation = cannonAngle;
+
+        // Long-range dual artillery shelling
+        if (targetDist <= 750 && enemy.fireTimer <= 0) {
+          this.spawnProjectile(enemy.x, enemy.y, cannonAngle - 0.08, 320, enemy.damage, 'enemy', '#ffd700', 'plasma', 1.8, 6);
+          this.spawnProjectile(enemy.x, enemy.y, cannonAngle + 0.08, 320, enemy.damage, 'enemy', '#ffd700', 'plasma', 1.8, 6);
+          enemy.fireTimer = enemy.fireCooldown;
+          sound.playLaserShot();
+          this.screenShake = 0.08;
+        }
+        return;
+      }
+
+      // Determine Target (Active Core > Escort Titan > Player / Nearby Allies)
       let targetPos = { x: this.playerPos.x, y: this.playerPos.y };
       let minDistance = Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y);
 
       if (this.mission.type === 'defense' && activeCore) {
         const d = Math.hypot(activeCore.x - enemy.x, activeCore.y - enemy.y);
-        if (d < minDistance + 180) {
+        if (d < minDistance + 160) {
           minDistance = d;
           targetPos = { x: activeCore.x, y: activeCore.y };
         }
@@ -1356,27 +1452,64 @@ export class GameEngine {
       // Shooting behavior
       if (enemy.isRanged && dist <= enemy.range && enemy.fireTimer <= 0) {
         const shootAngle = Math.atan2(dy, dx);
-        this.spawnProjectile(enemy.x, enemy.y, shootAngle, 250, enemy.damage, 'enemy', '#ff4757', 'plasma', 1.4, 5);
+        const projSpeed = enemy.type === 'sniper' ? 480 : 310;
+        const projRadius = enemy.type === 'sniper' ? 6 : 5;
+        this.spawnProjectile(
+          enemy.x,
+          enemy.y,
+          shootAngle,
+          projSpeed,
+          enemy.damage,
+          'enemy',
+          enemy.type === 'sniper' ? '#c44569' : '#ff4757',
+          enemy.type === 'sniper' ? 'laser' : 'plasma',
+          enemy.type === 'sniper' ? 1.8 : 1.4,
+          projRadius
+        );
         enemy.fireTimer = enemy.fireCooldown;
         sound.playLaserShot();
       }
 
       // Melee Collision with Player
-      if (this.playerInvulnTimer <= 0 && dist < enemy.radius + 14 && targetPos.x === this.playerPos.x) {
-        this.squadMembers[0].currentHp -= enemy.damage;
-        this.playerInvulnTimer = 0.8;
-        this.screenShake = 0.15;
+      if (this.playerInvulnTimer <= 0 && dist < enemy.radius + 14 && Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y) < enemy.radius + 14) {
+        const effectiveDamage = this.getEffectiveIncomingDamage(enemy.damage);
+        this.squadMembers[0].currentHp -= effectiveDamage;
+        this.timeSinceLastDamageTaken = 0;
+        this.playerInvulnTimer = 0.7;
+        this.stats.damageTaken += effectiveDamage;
+        this.screenShake = 0.18;
         sound.playHit();
-        this.addFloatingText(`-${enemy.damage}`, this.playerPos.x, this.playerPos.y - 20, '#ff4757', 16);
+        this.addFloatingText(`-${effectiveDamage}`, this.playerPos.x, this.playerPos.y - 20, '#ff4757', 16);
       }
+
+      // Melee Collision with Allies
+      this.allies.forEach(ally => {
+        if (!ally.memberState.isAlive) return;
+        const allyDist = Math.hypot(ally.x - enemy.x, ally.y - enemy.y);
+        if (ally.invulnTimer <= 0 && allyDist < enemy.radius + 13) {
+          ally.memberState.currentHp -= enemy.damage;
+          ally.invulnTimer = 0.55;
+          this.addFloatingText(`-${enemy.damage}`, ally.x, ally.y - 20, '#ff4757', 14);
+          if (ally.memberState.currentHp <= 0) {
+            ally.memberState.currentHp = 0;
+            ally.memberState.isAlive = false;
+            this.addFloatingText(`¡${ally.charDef.name.toUpperCase()} CAÍDO!`, ally.x, ally.y - 30, '#ff4757', 16, true);
+          }
+        }
+      });
 
       // Melee Collision with Active Core
       if (activeCore && Math.hypot(activeCore.x - enemy.x, activeCore.y - enemy.y) < activeCore.radius + enemy.radius) {
-        activeCore.hp -= enemy.damage * dt * 1.8;
+        activeCore.hp -= enemy.damage * dt * 2.2;
         if (Math.random() < dt * 2) {
           sound.playCoreWarning();
           this.addFloatingText(`¡NÚCLEO BAJO ATAQUE!`, activeCore.x, activeCore.y - 30, '#ff4757', 15);
         }
+      }
+
+      // Melee Collision with Escort Titan
+      if (this.escortTitan && this.escortTitan.hp > 0 && Math.hypot(this.escortTitan.x - enemy.x, this.escortTitan.y - enemy.y) < this.escortTitan.radius + enemy.radius) {
+        this.escortTitan.hp -= enemy.damage * dt * 2.0;
       }
     });
   }
@@ -1390,49 +1523,59 @@ export class GameEngine {
     this.bossState.attackPatternTimer += dt;
 
     // Rotate shield drones
-    this.bossState.shieldDrones.forEach((d, idx) => {
-      d.angle += dt * 1.5;
-      d.x = boss.x + Math.cos(d.angle) * 90;
-      d.y = boss.y + Math.sin(d.angle) * 90;
+    this.bossState.shieldDrones.forEach((d) => {
+      d.angle += dt * 1.8;
+      d.x = boss.x + Math.cos(d.angle) * 95;
+      d.y = boss.y + Math.sin(d.angle) * 95;
     });
 
     this.bossState.shieldDrones = this.bossState.shieldDrones.filter(d => d.hp > 0);
 
-    // Attack routines
-    if (this.bossState.attackPatternTimer > 3.0) {
+    // Faster & deadlier attack routines (every 2.2s)
+    if (this.bossState.attackPatternTimer > 2.2) {
       this.bossState.attackPatternTimer = 0;
-      const attackType = Math.floor(Math.random() * 3);
+      const attackType = Math.floor(Math.random() * 4);
 
       if (attackType === 0) {
-        for (let i = 0; i < 8; i++) {
-          const ang = (i * Math.PI * 2) / 8;
-          this.spawnProjectile(boss.x, boss.y, ang, 260, 24, 'enemy', '#ff2d55', 'plasma', 2.0, 7);
+        // 12-way radial bullet hell
+        for (let i = 0; i < 12; i++) {
+          const ang = (i * Math.PI * 2) / 12;
+          this.spawnProjectile(boss.x, boss.y, ang, 280, 26, 'enemy', '#ff2d55', 'plasma', 2.2, 7);
         }
         sound.playShotgun();
       } else if (attackType === 1) {
+        // Concentrated rapid sniper beam salvo
         const targetAngle = Math.atan2(this.playerPos.y - boss.y, this.playerPos.x - boss.x);
         for (let j = -2; j <= 2; j++) {
           setTimeout(() => {
-            this.spawnProjectile(boss.x, boss.y, targetAngle + (j * Math.PI) / 12, 380, 32, 'enemy', '#ff2d55', 'laser', 1.8, 6);
-          }, (j + 2) * 100);
+            this.spawnProjectile(boss.x, boss.y, targetAngle + (j * Math.PI) / 16, 420, 36, 'enemy', '#ff2d55', 'laser', 2.0, 7);
+          }, (j + 2) * 80);
         }
+      } else if (attackType === 2) {
+        // Spiral shotgun blasts
+        const targetAngle = Math.atan2(this.playerPos.y - boss.y, this.playerPos.x - boss.x);
+        for (let s = -3; s <= 3; s++) {
+          this.spawnProjectile(boss.x, boss.y, targetAngle + s * 0.15, 330, 28, 'enemy', '#ff7728', 'bullet', 1.8, 6);
+        }
+        sound.playShotgun();
       } else {
+        // Summon escort combat drones
         for (let k = 0; k < 3; k++) {
           this.enemies.push({
             id: `drone_minion_${Date.now()}_${k}`,
             type: 'drone',
-            x: boss.x + (k - 1) * 40,
-            y: boss.y + 40,
+            x: boss.x + (k - 1) * 45,
+            y: boss.y + 45,
             vx: 0,
             vy: 0,
-            radius: 10,
-            hp: 30,
-            maxHp: 30,
-            speed: 120,
+            radius: 11,
+            hp: 45,
+            maxHp: 45,
+            speed: 155,
             color: '#ff6b81',
-            damage: 10,
+            damage: 14,
             fireCooldown: 1500,
-            fireTimer: 500,
+            fireTimer: 400,
             isRanged: false,
             range: 0,
             isRooted: false,
@@ -1469,6 +1612,68 @@ export class GameEngine {
       titan.x += (dx / dist) * titan.speed * dt;
       titan.y += (dy / dist) * titan.speed * dt;
     }
+
+    // Periodic Ancestral Bio-Healing Wave Logic
+    titan.healTimer -= dt;
+    if (titan.healPulseAnim > 0) {
+      titan.healPulseAnim = Math.max(0, titan.healPulseAnim - dt);
+    }
+
+    if (titan.healTimer <= 0) {
+      titan.healTimer = titan.healCooldown;
+      titan.healPulseAnim = 1.2;
+
+      const healAmount = 55;
+
+      // 1. Heal Player
+      const leaderState = this.squadMembers[0];
+      if (leaderState && leaderState.currentHp > 0) {
+        const oldHp = leaderState.currentHp;
+        leaderState.currentHp = Math.min(leaderState.maxHp, leaderState.currentHp + healAmount);
+        const diff = Math.round(leaderState.currentHp - oldHp);
+        this.addFloatingText(`+${diff > 0 ? diff : healAmount} HP 💚`, this.playerPos.x, this.playerPos.y - 25, '#2ed573', 18, true);
+      }
+
+      // 2. Heal Squad Allies (and revive any fallen member)
+      this.allies.forEach(ally => {
+        const m = ally.memberState;
+        const oldHp = m.currentHp;
+        m.currentHp = Math.min(m.maxHp, m.currentHp + healAmount);
+        if (!m.isAlive) {
+          m.isAlive = true;
+          this.addFloatingText(`¡${ally.charDef.name.toUpperCase()} REVIVIDO!`, ally.x, ally.y - 45, '#55efc4', 16, true);
+        } else {
+          const diff = Math.round(m.currentHp - oldHp);
+          this.addFloatingText(`+${diff > 0 ? diff : healAmount} HP 💚`, ally.x, ally.y - 25, '#2ed573', 15);
+        }
+      });
+
+      // 3. Self-Regeneration for Titan
+      if (titan.hp < titan.maxHp) {
+        titan.hp = Math.min(titan.maxHp, titan.hp + 90);
+        this.addFloatingText('+90 HP 🛡️', titan.x, titan.y - titan.radius - 30, '#55efc4', 16);
+      }
+
+      // 4. Play healing chime and display notification
+      sound.playHealChime();
+      this.addFloatingText('✨ ¡SANACIÓN DEL TITÁN! (+55 HP AL ESCUADRÓN) ✨', titan.x, titan.y - titan.radius - 50, '#2ed573', 20, true);
+
+      // 5. Emit circular bio-energy particle ring
+      for (let i = 0; i < 30; i++) {
+        const ang = (i * Math.PI * 2) / 30;
+        const spd = 75 + Math.random() * 85;
+        this.particles.push({
+          x: titan.x,
+          y: titan.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          color: i % 2 === 0 ? '#2ed573' : '#55efc4',
+          radius: 3 + Math.random() * 3,
+          life: 0.85,
+          maxLife: 0.85
+        });
+      }
+    }
   }
 
   // --- Placed Structures Update ---
@@ -1504,6 +1709,8 @@ export class GameEngine {
   // --- Projectiles, Collisions & Bio-Tech Synergy Detection ---
 
   private updateProjectiles(dt: number) {
+    const activeCore = this.cores.find(c => c.isActive && c.hp > 0);
+
     this.projectiles.forEach(p => {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -1591,24 +1798,61 @@ export class GameEngine {
           }
         }
       } else {
-        // Enemy Projectiles vs Player & Allies
+        // Enemy Projectiles vs Player
         if (this.playerInvulnTimer <= 0 && Math.hypot(this.playerPos.x - p.x, this.playerPos.y - p.y) < 14 + p.radius) {
-          this.squadMembers[0].currentHp -= p.damage;
+          const effectiveDamage = this.getEffectiveIncomingDamage(p.damage);
+          this.squadMembers[0].currentHp -= effectiveDamage;
+          this.timeSinceLastDamageTaken = 0;
           this.playerInvulnTimer = 0.5;
-          this.stats.damageTaken += p.damage;
-          this.screenShake = 0.15;
+          this.stats.damageTaken += effectiveDamage;
+          this.screenShake = 0.18;
           sound.playHit();
-          this.addFloatingText(`-${p.damage}`, this.playerPos.x, this.playerPos.y - 20, '#ff4757', 16);
+          this.addFloatingText(`-${effectiveDamage}`, this.playerPos.x, this.playerPos.y - 20, '#ff4757', 16);
+          p.life = 0;
+        }
+
+        // Enemy Projectiles vs Allies
+        if (p.life > 0) {
+          for (const ally of this.allies) {
+            if (!ally.memberState.isAlive) continue;
+            if (ally.invulnTimer <= 0 && Math.hypot(ally.x - p.x, ally.y - p.y) < 13 + p.radius) {
+              ally.memberState.currentHp -= p.damage;
+              ally.invulnTimer = 0.45;
+              this.addFloatingText(`-${p.damage}`, ally.x, ally.y - 20, '#ff4757', 14);
+              if (ally.memberState.currentHp <= 0) {
+                ally.memberState.currentHp = 0;
+                ally.memberState.isAlive = false;
+                this.addFloatingText(`¡${ally.charDef.name.toUpperCase()} CAÍDO!`, ally.x, ally.y - 30, '#ff4757', 16, true);
+              }
+              p.life = 0;
+              break;
+            }
+          }
+        }
+
+        // Enemy Projectiles vs Active Core
+        if (p.life > 0 && activeCore && Math.hypot(activeCore.x - p.x, activeCore.y - p.y) < activeCore.radius + p.radius) {
+          activeCore.hp -= p.damage * 0.85;
+          this.addFloatingText(`-${Math.round(p.damage * 0.85)}`, activeCore.x, activeCore.y - 20, '#ff4757', 14);
+          p.life = 0;
+        }
+
+        // Enemy Projectiles vs Escort Titan
+        if (p.life > 0 && this.escortTitan && this.escortTitan.hp > 0 && Math.hypot(this.escortTitan.x - p.x, this.escortTitan.y - p.y) < this.escortTitan.radius + p.radius) {
+          this.escortTitan.hp -= p.damage;
+          this.addFloatingText(`-${p.damage}`, this.escortTitan.x, this.escortTitan.y - 25, '#ff4757', 14);
           p.life = 0;
         }
 
         // Enemy Projectiles vs Structures
-        this.structures.forEach(str => {
-          if (str.hp && Math.hypot(str.x - p.x, str.y - p.y) < str.radius) {
-            str.hp -= p.damage;
-            p.life = 0;
-          }
-        });
+        if (p.life > 0) {
+          this.structures.forEach(str => {
+            if (str.hp && Math.hypot(str.x - p.x, str.y - p.y) < str.radius) {
+              str.hp -= p.damage;
+              p.life = 0;
+            }
+          });
+        }
       }
     });
 
@@ -1618,9 +1862,45 @@ export class GameEngine {
         this.stats.enemiesKilled++;
         this.squadMembers[0].ultCharge = Math.min(100, this.squadMembers[0].ultCharge + 6);
         this.createExplosion(e.x, e.y, e.radius * 2, 0, e.color, 'plasma');
+
+        // Health Nanite & Shield Cell drop mechanics
+        let dropChance = 0.28;
+        if (this.combatSettings.healthDrops === 'abundant') dropChance = 0.45;
+        else if (this.combatSettings.healthDrops === 'scarce') dropChance = 0.12;
+
+        if (e.type === 'boss_behemoth' || e.type === 'generator') {
+          dropChance = 1.0;
+        }
+
+        if (Math.random() < dropChance) {
+          this.healthPickups.push({
+            id: `pickup_${Date.now()}_${Math.random()}`,
+            x: e.x,
+            y: e.y,
+            healAmount: e.type === 'tank' || e.type === 'boss_behemoth' ? 50 : 25,
+            life: 25.0,
+            maxLife: 25.0,
+            type: Math.random() < 0.25 ? 'shield_cell' : 'health_nanite'
+          });
+        }
+
         if (e.type === 'boss_behemoth') {
           sound.playBossExplosion();
           this.screenShake = 0.4;
+        } else if (e.type === 'generator') {
+          sound.playBossExplosion();
+          this.screenShake = 0.3;
+          const remaining = this.enemies.filter(other => other.type === 'generator' && other.id !== e.id).length;
+          this.addFloatingText(
+            remaining > 0
+              ? `¡CAÑÓN MARCIANO DESTRUIDO! (QUEDAN ${remaining})`
+              : '¡TODOS LOS CAÑONES DESTRUIDOS!',
+            e.x,
+            e.y - 50,
+            '#ffd700',
+            20,
+            true
+          );
         } else {
           sound.playEnemyExplode();
         }
@@ -1687,11 +1967,114 @@ export class GameEngine {
     });
   }
 
+  private updatePickups(dt: number) {
+    this.healthPickups.forEach(p => {
+      p.life -= dt;
+
+      // Magnetic attraction to player if nearby
+      const distToPlayer = Math.hypot(this.playerPos.x - p.x, this.playerPos.y - p.y);
+      if (distToPlayer < 95) {
+        const ang = Math.atan2(this.playerPos.y - p.y, this.playerPos.x - p.x);
+        const magnetSpeed = 260 * (1 - distToPlayer / 95) + 110;
+        p.x += Math.cos(ang) * magnetSpeed * dt;
+        p.y += Math.sin(ang) * magnetSpeed * dt;
+      }
+
+      // Collect pickup
+      if (distToPlayer < 30) {
+        p.life = 0;
+        sound.playNanitePickup();
+
+        const leader = this.squadMembers[0];
+        const oldHp = leader.currentHp;
+        leader.currentHp = Math.min(leader.maxHp, leader.currentHp + p.healAmount);
+        const diff = Math.round(leader.currentHp - oldHp);
+
+        // Also heal squad members a bit
+        this.allies.forEach(a => {
+          if (a.memberState.isAlive) {
+            a.memberState.currentHp = Math.min(a.memberState.maxHp, a.memberState.currentHp + Math.round(p.healAmount * 0.5));
+          }
+        });
+
+        this.addFloatingText(
+          p.type === 'shield_cell'
+            ? `+${p.healAmount} ESCUDO / VIDA 🛡️`
+            : `+${diff > 0 ? diff : p.healAmount} HP 💚 (NANOBOTS)`,
+          this.playerPos.x,
+          this.playerPos.y - 30,
+          '#2ed573',
+          16,
+          true
+        );
+
+        // Sparkle collection particles
+        for (let i = 0; i < 10; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 50 + Math.random() * 60;
+          this.particles.push({
+            x: this.playerPos.x,
+            y: this.playerPos.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            color: '#2ed573',
+            radius: 2.5,
+            life: 0.35,
+            maxLife: 0.35
+          });
+        }
+      }
+    });
+
+    this.healthPickups = this.healthPickups.filter(p => p.life > 0);
+  }
+
   // --- Victory / Defeat & Progression Conditions ---
 
   private checkEndConditions() {
-    // Player Defeat
+    // Player Defeat & Emergency Shield check
     if (this.squadMembers[0].currentHp <= 0) {
+      if (this.combatSettings.emergencyShield && this.emergencyShieldAvailable) {
+        this.emergencyShieldAvailable = false;
+        const leader = this.squadMembers[0];
+        leader.currentHp = Math.round(leader.maxHp * 0.5);
+        this.playerInvulnTimer = 2.5;
+
+        sound.playEmergencyRevive();
+        this.screenShake = 0.3;
+
+        // Clear or push back nearby swarm enemies
+        this.enemies.forEach(e => {
+          const d = Math.hypot(e.x - this.playerPos.x, e.y - this.playerPos.y);
+          if (d < 190) {
+            e.hp -= 40;
+            const ang = Math.atan2(e.y - this.playerPos.y, e.x - this.playerPos.x);
+            e.x += Math.cos(ang) * 95;
+            e.y += Math.sin(ang) * 95;
+            e.isRooted = true;
+            e.rootTimer = 2.0;
+          }
+        });
+
+        // Golden shockwave
+        for (let i = 0; i < 24; i++) {
+          const ang = (i * Math.PI * 2) / 24;
+          this.particles.push({
+            x: this.playerPos.x,
+            y: this.playerPos.y,
+            vx: Math.cos(ang) * 160,
+            vy: Math.sin(ang) * 160,
+            color: '#ffd700',
+            radius: 3.5,
+            life: 0.6,
+            maxLife: 0.6
+          });
+        }
+
+        this.addFloatingText('✨ ¡DESFIBRILADOR DE EMERGENCIA ACTIVADO! ✨', this.playerPos.x, this.playerPos.y - 65, '#ffd700', 22, true);
+        return;
+      }
+
       this.triggerGameOver();
       return;
     }
@@ -1798,6 +2181,9 @@ export class GameEngine {
     // Draw Terrain & Mountains (Mars Martian Look)
     this.drawTerrain();
 
+    // Draw Health / Nanite Pickups on Ground
+    this.drawPickups();
+
     // Draw Extraction Portal
     this.drawExtractionPortal();
 
@@ -1822,10 +2208,49 @@ export class GameEngine {
     // Draw Particles
     this.drawParticles();
 
-    // Draw Floating Combat Text
+    // Floating text render
     this.drawFloatingTexts();
 
     ctx.restore();
+  }
+
+  private drawPickups() {
+    const ctx = this.ctx;
+    this.healthPickups.forEach(p => {
+      const pulse = 1 + Math.sin(this.globalTime * 6) * 0.16;
+      const isBlinking = p.life < 5 && Math.floor(this.globalTime * 8) % 2 === 0;
+      if (isBlinking) return;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // Glow halo
+      ctx.fillStyle = p.type === 'shield_cell' ? 'rgba(92, 225, 230, 0.25)' : 'rgba(46, 213, 115, 0.25)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer ring
+      ctx.strokeStyle = p.type === 'shield_cell' ? '#5ce1e6' : '#2ed573';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Core box / cross icon
+      ctx.fillStyle = p.type === 'shield_cell' ? '#0984e3' : '#1b4332';
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-6, -6, 12, 12);
+
+      // Cross symbol
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1.5, -4.5, 3, 9);
+      ctx.fillRect(-4.5, -1.5, 9, 3);
+
+      ctx.restore();
+    });
   }
 
   private drawTerrain() {
@@ -2114,29 +2539,190 @@ export class GameEngine {
       ctx.restore();
     });
 
-    // Escort Titan
+    // Escort Titan (Ancestral Biological Behemoth in Emerald Green)
     if (this.escortTitan && this.escortTitan.hp > 0) {
       const titan = this.escortTitan;
+      const time = this.globalTime;
+      const pulse = Math.sin(time * 3) * 0.15 + 1;
+
+      // 1. Draw Green Waypoint Path Trajectory
+      if (titan.waypoints && titan.waypoints.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(46, 213, 115, 0.4)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(titan.x, titan.y);
+        for (let i = titan.currentWaypointIdx; i < titan.waypoints.length; i++) {
+          ctx.lineTo(titan.waypoints[i].x, titan.waypoints[i].y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        // Draw destination extraction beacon marker
+        const finalWp = titan.waypoints[titan.waypoints.length - 1];
+        ctx.fillStyle = 'rgba(46, 213, 115, 0.3)';
+        ctx.beginPath();
+        ctx.arc(finalWp.x, finalWp.y, 22 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2ed573';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 1.5. Draw Expanding Healing Shockwave Wave if recently triggered
+      if (titan.healPulseAnim > 0) {
+        const waveProgress = 1 - (titan.healPulseAnim / 1.2);
+        const waveRadius = titan.radius + waveProgress * 280;
+        const waveAlpha = Math.max(0, 1 - waveProgress);
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(85, 239, 196, ${waveAlpha * 0.9})`;
+        ctx.lineWidth = 4 * waveAlpha + 1;
+        ctx.beginPath();
+        ctx.arc(titan.x, titan.y, waveRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(46, 213, 115, ${waveAlpha * 0.12})`;
+        ctx.beginPath();
+        ctx.arc(titan.x, titan.y, waveRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.fillStyle = '#2ed573';
+      ctx.translate(titan.x, titan.y);
+
+      // 2. Pulsing Emerald Green Ground Radar Halo
+      ctx.fillStyle = 'rgba(46, 213, 115, 0.18)';
       ctx.beginPath();
-      ctx.arc(titan.x, titan.y, titan.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, (titan.radius + 16) * pulse, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ffbe76';
-      ctx.lineWidth = 4;
+
+      ctx.strokeStyle = 'rgba(46, 213, 115, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, (titan.radius + 8) * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
-      const barW = 80;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(titan.x - barW / 2, titan.y - titan.radius - 18, barW, 8);
+      // 2.5. Healing Charge Energy Ring Indicator (Outer progress arc)
+      const chargeRatio = 1 - (titan.healTimer / titan.healCooldown);
+      ctx.strokeStyle = '#55efc4';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, titan.radius + 12, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
+      ctx.stroke();
+
+      // 3. Four Heavy Stabilizer Legs / Hydraulic Pistons
+      for (let leg = 0; leg < 4; leg++) {
+        const legAngle = (leg * Math.PI) / 2 + Math.PI / 4;
+        const legBob = Math.sin(time * 6 + leg) * 3;
+        const lx = Math.cos(legAngle) * (titan.radius * 0.95);
+        const ly = Math.sin(legAngle) * (titan.radius * 0.95) + legBob;
+
+        ctx.fillStyle = '#142b1f';
+        ctx.beginPath();
+        ctx.arc(lx, ly, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2ed573';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 4. Heavy Armored Hull (Dark Emerald & Martian Rust)
+      ctx.fillStyle = '#1b4332';
+      ctx.beginPath();
+      ctx.arc(0, 0, titan.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2ed573';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      // Inner Armor Plates
+      ctx.fillStyle = '#2d6a4f';
+      ctx.beginPath();
+      ctx.arc(0, 0, titan.radius * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#55efc4';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // 5. Central Glowing Ancestral Relic Energy Core
+      const relicGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, titan.radius * 0.45);
+      relicGrad.addColorStop(0, '#ffffff');
+      relicGrad.addColorStop(0.3, '#55efc4');
+      relicGrad.addColorStop(0.7, '#2ed573');
+      relicGrad.addColorStop(1, '#081c15');
+      ctx.fillStyle = relicGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, titan.radius * 0.45 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 6. Overhead Emerald Green Objective Badge & Health Bar
+      const barW = 90;
+      const barY = -titan.radius - 22;
+      const hpRatio = Math.max(0, Math.min(1, titan.hp / titan.maxHp));
+
+      // Health bar background
+      ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
+      ctx.fillRect(-barW / 2, barY, barW, 7);
+      // Health bar fill (Emerald green or danger red)
+      ctx.fillStyle = hpRatio > 0.35 ? '#2ed573' : '#ff4757';
+      ctx.fillRect(-barW / 2, barY, barW * hpRatio, 7);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-barW / 2, barY, barW, 7);
+
+      // Objective Label: "🛡️ TITÁN ANCESTRAL (💚 Xs)"
+      ctx.font = "bold 11px 'Space Grotesk', sans-serif";
       ctx.fillStyle = '#2ed573';
-      ctx.fillRect(titan.x - barW / 2, titan.y - titan.radius - 18, barW * (titan.hp / titan.maxHp), 8);
+      ctx.textAlign = 'center';
+      ctx.shadowColor = '#000000';
+      ctx.shadowBlur = 4;
+      const healSec = Math.ceil(titan.healTimer);
+      ctx.fillText(`🛡️ TITÁN ANCESTRAL (💚 REGEN EN ${healSec}s)`, 0, barY - 8);
+      ctx.shadowBlur = 0;
+
       ctx.restore();
     }
   }
 
   private drawEnemies() {
     const ctx = this.ctx;
+
+    // 1. Draw Tactical Aiming Warning Lines (Snipers & Artillery)
+    this.enemies.forEach(e => {
+      if (e.type === 'sniper' && e.fireTimer < 700) {
+        ctx.save();
+        const laserPulse = (700 - e.fireTimer) / 700;
+        ctx.strokeStyle = `rgba(255, 45, 85, ${0.2 + laserPulse * 0.6})`;
+        ctx.lineWidth = 1 + laserPulse * 1.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.rotation) * (e.range || 520), e.y + Math.sin(e.rotation) * (e.range || 520));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else if (e.type === 'generator' && e.fireTimer < 600) {
+        ctx.save();
+        const artPulse = (600 - e.fireTimer) / 600;
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.2 + artPulse * 0.6})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.rotation) * 750, e.y + Math.sin(e.rotation) * 750);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    });
+
     this.enemies.forEach(e => {
       drawProceduralEnemy(ctx, e, this.globalTime);
     });

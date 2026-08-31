@@ -299,7 +299,131 @@ export function drawProceduralEnemy(
   ctx.fill();
   ctx.restore();
 
-  if (e.type === 'drone') {
+  if (e.type === 'generator') {
+    // --- Massive Martian Plasma Cannon / Biomechanical Generator (Golden Objective) ---
+    const pulse = Math.sin(globalTime * 4);
+    const pulseRing = (globalTime * 25) % (e.radius * 1.6);
+
+    // 1. Golden Holographic Beacon Ground Wave
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + pulseRing, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outer Ground Hazard / Energy Circle
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius * 1.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 2. Heavy Armored Octagonal Fortress Base
+    const sides = 8;
+    ctx.fillStyle = '#211309';
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides;
+      const rx = Math.cos(angle) * (e.radius * 0.95);
+      const ry = Math.sin(angle) * (e.radius * 0.95);
+      if (i === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Inner Golden Plating
+    ctx.fillStyle = '#3a200e';
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const angle = (i * 2 * Math.PI) / sides + Math.PI / 8;
+      const rx = Math.cos(angle) * (e.radius * 0.7);
+      const ry = Math.sin(angle) * (e.radius * 0.7);
+      if (i === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffb454';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 3. Rotating Dual Heavy Artillery Barrels
+    const turretAngle = globalTime * 0.6;
+    ctx.save();
+    ctx.rotate(turretAngle);
+    
+    // Barrel 1 & 2
+    ctx.fillStyle = '#180d07';
+    ctx.fillRect(8, -12, e.radius * 0.85, 7);
+    ctx.fillRect(8, 5, e.radius * 0.85, 7);
+
+    // Barrel Gold Muzzle Emitters
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(8 + e.radius * 0.65, -13, 8, 9);
+    ctx.fillRect(8 + e.radius * 0.65, 4, 8, 9);
+
+    // Energy Conduit Rails
+    ctx.fillStyle = '#ff9d42';
+    ctx.fillRect(10, -10, e.radius * 0.5, 3);
+    ctx.fillRect(10, 7, e.radius * 0.5, 3);
+    ctx.restore();
+
+    // 4. Central Glowing Golden Reactor Core
+    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 0.45);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.35, '#fff275');
+    grad.addColorStop(0.7, '#ffd700');
+    grad.addColorStop(1, '#ff7728');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius * 0.4 + pulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 5. Overhead Golden Objective Badge & Health/Shield Bars
+    const barW = e.radius * 2.2;
+    const barY = -e.radius - 22;
+
+    // Shield Bar (if any)
+    if (e.shieldHp !== undefined && e.maxShieldHp !== undefined && e.shieldHp > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(-barW / 2, barY - 6, barW, 4);
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(-barW / 2, barY - 6, barW * (e.shieldHp / e.maxShieldHp), 4);
+    }
+
+    // Health Bar
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(-barW / 2, barY, barW, 6);
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(-barW / 2, barY, barW * (e.hp / e.maxHp), 6);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-barW / 2, barY, barW, 6);
+
+    // Text Label: "OBJETIVO: CAÑÓN MARCIANO"
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 4;
+    ctx.fillText('🎯 CAÑÓN MARCIANO', 0, barY - 10);
+    ctx.shadowBlur = 0;
+  } else if (e.type === 'drone') {
     // Floating hovering drone with glowing thrusters
     const hoverY = Math.sin(globalTime * 6) * 3;
     ctx.translate(0, hoverY);

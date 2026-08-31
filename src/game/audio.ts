@@ -231,6 +231,32 @@ class SoundEngine {
     }, 80);
   }
 
+  public playHealChime() {
+    if (!this.ctx || this.isMuted) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C-E-G-C ascending celestial harmony
+    notes.forEach((freq, idx) => {
+      setTimeout(() => {
+        this.playTone(freq, 0.32, 'sine', freq * 1.02, 0.22);
+      }, idx * 60);
+    });
+  }
+
+  public playNanitePickup() {
+    if (!this.ctx || this.isMuted) return;
+    this.playTone(659.25, 0.18, 'sine', 1046.5, 0.25);
+    setTimeout(() => {
+      this.playTone(1318.5, 0.14, 'triangle', 1567.98, 0.2);
+    }, 45);
+  }
+
+  public playEmergencyRevive() {
+    if (!this.ctx || this.isMuted) return;
+    this.playTone(320, 0.4, 'sawtooth', 880, 0.35);
+    setTimeout(() => {
+      this.playTone(880, 0.5, 'sine', 1760, 0.3);
+    }, 120);
+  }
+
   // --- Synthesis Helpers ---
 
   private playTone(

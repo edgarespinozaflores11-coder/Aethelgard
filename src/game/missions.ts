@@ -49,12 +49,12 @@ export const MISSIONS: MissionDef[] = [
     difficulty: 3,
     rewardCredits: 1200,
     rewardCores: 7,
-    description: 'Un transporte biológico ancestral traslada una reliquia indispensable a través de una inmensa garganta de arena rojiza y montañas escarpadas.',
-    briefing: 'El titán avanza por el cañón marciano. Los francotiradores enemigos intentarán emboscarlo desde las colinas. Usa barreras y sinergias tácticas.',
+    description: 'Un colosal transporte biológico ancestral fuertemente blindado traslada una reliquia vital a través de una inmensa garganta de arena rojiza. El Titán emite pulsos de sanación que restauran y reviven a tu escuadrón.',
+    briefing: 'El titán avanza por el cañón marciano con un blindaje masivo. Cada 7 segundos canaliza energía ancestral para curar a tu escuadrón. Protégelo de los francotiradores y tanques enemigos.',
     objectives: [
-      'Escolta al Titán Ancestral hasta el portal de extracción',
-      'Evita que la salud del Titán caiga a 0',
-      'Neutraliza los francotiradores enemigos'
+      'Escolta al Titán Ancestral (marcado en verde) hasta la extracción',
+      'Aprovecha sus pulsos de sanación periódica para mantener a tu escuadrón vivo',
+      'Neutraliza los francotiradores y tanques de asalto enemigos'
     ],
     worldSize: { width: 3400, height: 2200 },
     theme: 'mars_red_plains',

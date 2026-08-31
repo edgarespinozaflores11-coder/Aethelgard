@@ -92,3 +92,26 @@ export interface SynergyComboEvent {
 }
 
 export type TacticalOrder = 'free' | 'focus_fire' | 'defend' | 'unleash_synergy';
+
+export type EnemyDensityOption = 'horde' | 'tactical' | 'light';
+export type ResistanceOption = 'reinforced' | 'standard' | 'hardcore';
+export type HealthDropOption = 'abundant' | 'normal' | 'scarce';
+
+export interface CombatSettings {
+  enemyDensity: EnemyDensityOption; // 'horde' (100%), 'tactical' (75%), 'light' (55%)
+  resistance: ResistanceOption; // 'reinforced' (-40% damage taken), 'standard', 'hardcore' (+30% damage taken)
+  healthDrops: HealthDropOption; // 'abundant' (45%), 'normal' (28%), 'scarce' (12%)
+  passiveRegen: boolean; // slowly regens health out of combat
+  emergencyShield: boolean; // prevents 1 lethal blow and grants invulnerability & second wind
+  autoAim: boolean;
+}
+
+export interface HealthPickup {
+  id: string;
+  x: number;
+  y: number;
+  healAmount: number;
+  life: number;
+  maxLife: number;
+  type: 'health_nanite' | 'shield_cell';
+}
