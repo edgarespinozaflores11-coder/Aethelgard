@@ -205,10 +205,13 @@ export class GameEngine {
   // Controls & Inputs
   public moveInput = { x: 0, y: 0 };
   public aimInput = { active: false, x: 0, y: 0 };
+  public isAttacking = false;
   public isMouseDown = false;
   public mousePos = { x: 0, y: 0 };
   public playerFireTimer = 0;
   public playerInvulnTimer = 0;
+  private wavePickupsDropped = 0;
+  private survivalPickupCooldown = 0;
 
   // Orders & State
   public tacticalOrder: TacticalOrder = 'free';
@@ -596,6 +599,7 @@ export class GameEngine {
 
   public startNextWave() {
     this.waveActive = true;
+    this.wavePickupsDropped = 0; // Reset exact drop limit count per wave
     let densityMult = 0.75;
     if (this.combatSettings.enemyDensity === 'horde') densityMult = 1.0;
     else if (this.combatSettings.enemyDensity === 'light') densityMult = 0.55;
@@ -679,6 +683,9 @@ export class GameEngine {
     if (this.orderTimer > 0) this.orderTimer -= dt;
     if (this.synergyOrderCdRemaining > 0) {
       this.synergyOrderCdRemaining = Math.max(0, this.synergyOrderCdRemaining - dt);
+    }
+    if (this.survivalPickupCooldown > 0) {
+      this.survivalPickupCooldown = Math.max(0, this.survivalPickupCooldown - dt);
     }
 
     // Out-of-Combat Passive Health Regeneration (+5 HP/s after 3.5s without taking damage)
@@ -800,15 +807,15 @@ export class GameEngine {
     let aimAngle: number | null = null;
 
     // 1. Manual aim input (touch joystick or active mouse drag)
-    if (this.aimInput.active) {
+    if (this.aimInput.active && Math.hypot(this.aimInput.x, this.aimInput.y) > 0.05) {
       aimAngle = Math.atan2(this.aimInput.y, this.aimInput.x);
     } else if (this.isMouseDown) {
       const screenX = this.playerPos.x - this.camera.x + this.canvas.width / 2;
       const screenY = this.playerPos.y - this.camera.y + this.canvas.height / 2;
       aimAngle = Math.atan2(this.mousePos.y - screenY, this.mousePos.x - screenX);
-    } else if (this.combatSettings.autoAim) {
-      // 2. Auto-Aim: Target nearest enemy in range automatically
-      let nearestDist = 480; // auto-aim radius
+    } else if (this.isAttacking || this.combatSettings.autoAim) {
+      // 2. Auto-Aim or Explicit Attack button: Target nearest enemy in range automatically
+      let nearestDist = 520; // auto-aim radius
       let nearestEnemy: EnemyEntity | null = null;
 
       for (const enemy of this.enemies) {
@@ -821,6 +828,9 @@ export class GameEngine {
 
       if (nearestEnemy) {
         aimAngle = Math.atan2(nearestEnemy.y - this.playerPos.y, nearestEnemy.x - this.playerPos.x);
+      } else if (this.isAttacking) {
+        // Fallback to player facing direction if attacking with no enemies in range
+        aimAngle = this.playerFacingAngle;
       }
     }
 
@@ -1905,23 +1915,38 @@ export class GameEngine {
         this.squadMembers[0].ultCharge = Math.min(100, this.squadMembers[0].ultCharge + 6);
         this.createExplosion(e.x, e.y, e.radius * 2, 0, e.color, 'plasma');
 
-        // Health Nanite & Shield Cell drop mechanics
-        let dropChance = 0.28;
-        if (this.combatSettings.healthDrops === 'abundant') dropChance = 0.45;
-        else if (this.combatSettings.healthDrops === 'scarce') dropChance = 0.12;
+        // Health Nanite & Shield Cell drop mechanics - STRICT EXACT LIMIT
+        // Caps active drops and per-wave/interval drops to avoid overwhelming player advantage
+        const maxActivePickups = this.combatSettings.healthDrops === 'abundant' ? 3 : this.combatSettings.healthDrops === 'scarce' ? 1 : 2;
+        const maxDropsPerWave = this.combatSettings.healthDrops === 'abundant' ? 3 : this.combatSettings.healthDrops === 'scarce' ? 1 : 2;
+
+        const isUnderActiveCap = this.healthPickups.length < maxActivePickups;
+        const canDropInMode = this.mission.type === 'survival'
+          ? this.survivalPickupCooldown <= 0
+          : this.wavePickupsDropped < maxDropsPerWave;
+
+        let dropChance = 0.08;
+        if (this.combatSettings.healthDrops === 'abundant') dropChance = 0.14;
+        else if (this.combatSettings.healthDrops === 'scarce') dropChance = 0.04;
 
         if (e.type === 'boss_behemoth' || e.type === 'generator') {
           dropChance = 1.0;
+        } else if (e.type === 'tank') {
+          dropChance = 0.35;
         }
 
-        if (Math.random() < dropChance) {
+        if (isUnderActiveCap && canDropInMode && Math.random() < dropChance) {
+          this.wavePickupsDropped++;
+          if (this.mission.type === 'survival') {
+            this.survivalPickupCooldown = 38.0; // In survival: exactly 1 drop every 38s maximum
+          }
           this.healthPickups.push({
             id: `pickup_${Date.now()}_${Math.random()}`,
             x: e.x,
             y: e.y,
-            healAmount: e.type === 'tank' || e.type === 'boss_behemoth' ? 50 : 25,
-            life: 25.0,
-            maxLife: 25.0,
+            healAmount: e.type === 'tank' || e.type === 'boss_behemoth' ? 35 : 20,
+            life: 22.0,
+            maxLife: 22.0,
             type: Math.random() < 0.25 ? 'shield_cell' : 'health_nanite'
           });
         }

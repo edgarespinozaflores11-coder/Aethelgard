@@ -12,6 +12,7 @@ interface PauseModalProps {
   isMuted: boolean;
   onToggleMute: () => void;
   onUpdateCombatSettings?: (settings: Partial<CombatSettings>) => void;
+  onCustomizeControls?: () => void;
 }
 
 export const PauseModal: React.FC<PauseModalProps> = ({
@@ -20,7 +21,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onAbort,
   isMuted,
   onToggleMute,
-  onUpdateCombatSettings
+  onUpdateCombatSettings,
+  onCustomizeControls
 }) => {
   const [showTutorial, setShowTutorial] = useState(false);
   const [settings, setSettings] = useState<CombatSettings>(() => getSavedCombatSettings());
@@ -99,6 +101,18 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               >
                 <HelpCircle className="w-4 h-4 text-[#ff9d42]" /> GUÍA TÁCTICA & TUTORIAL
               </button>
+
+              {onCustomizeControls && (
+                <button
+                  onClick={() => {
+                    sound.playButtonClick();
+                    onCustomizeControls();
+                  }}
+                  className="w-full py-2.5 bg-[#20100a] hover:bg-[#381c10] border border-[#ff9d42] text-[#ffb454] font-mono text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+                >
+                  <Sliders className="w-4 h-4 text-[#ff9d42]" /> PERSONALIZAR BOTONES (TAMAÑO / POSICIÓN)
+                </button>
+              )}
 
               <button
                 onClick={() => {
@@ -195,18 +209,19 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                 </div>
               </div>
 
-              {/* Health Nanite Drops */}
+              {/* Health Nanite Drops (Strictly Limited) */}
               <div className="p-3 bg-[#180d07] border border-[#381f12] rounded-2xl">
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between mb-1">
                   <span className="text-xs font-bold font-mono text-[#2ed573] flex items-center gap-1.5">
-                    <Heart className="w-3.5 h-3.5 text-[#2ed573]" /> Drops de Nanobots Curativos
+                    <Heart className="w-3.5 h-3.5 text-[#2ed573]" /> Límite de Botiquines Curativos
                   </span>
+                  <span className="text-[9px] font-mono text-[#c9a78f]">Límite estricto en campo</span>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5 mb-1.5">
                   {[
-                    { id: 'abundant', label: 'Abundantes (+45%)' },
-                    { id: 'frequent', label: 'Normales (28%)' },
-                    { id: 'scarce', label: 'Escasos (12%)' }
+                    { id: 'abundant', label: 'Abundante', cap: 'Máx 3 en campo' },
+                    { id: 'frequent', label: 'Normal', cap: 'Máx 2 en campo' },
+                    { id: 'scarce', label: 'Escaso', cap: 'Máx 1 en campo' }
                   ].map(opt => (
                     <button
                       key={opt.id}
@@ -220,10 +235,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                           : 'bg-[#24130b] text-[#a3846f] hover:text-[#fdf3ec] border border-[#3d2416]'
                       }`}
                     >
-                      <div className="text-[10px] leading-tight">{opt.label}</div>
+                      <div className="text-[10px] font-bold leading-tight">{opt.label}</div>
+                      <div className="text-[8px] opacity-85 leading-tight">{opt.cap}</div>
                     </button>
                   ))}
                 </div>
+                <p className="text-[9px] text-[#a3846f] italic">
+                  * Evita saturar el campo con curaciones excesivas, preservando el equilibrio táctico.
+                </p>
               </div>
 
               {/* Passive Toggles */}

@@ -20,6 +20,7 @@ export default function App() {
   const [isWorkshopOpen, setIsWorkshopOpen] = useState<boolean>(false);
   const [isCodexOpen, setIsCodexOpen] = useState<boolean>(false);
   const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [isCustomizingControls, setIsCustomizingControls] = useState<boolean>(false);
 
   // Currencies & Progression
   const [credits, setCredits] = useState<number>(() => {
@@ -188,6 +189,9 @@ export default function App() {
           onPause={() => setIsPaused(true)}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
+          isCustomizingControls={isCustomizingControls}
+          onOpenCustomizeControls={() => setIsCustomizingControls(true)}
+          onExitCustomizeControls={() => setIsCustomizingControls(false)}
         />
       )}
 
@@ -224,6 +228,10 @@ export default function App() {
           }}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
+          onCustomizeControls={() => {
+            setIsPaused(false);
+            setIsCustomizingControls(true);
+          }}
         />
       )}
 

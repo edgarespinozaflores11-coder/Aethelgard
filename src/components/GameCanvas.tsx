@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CharacterDef, MissionDef, UpgradeItem, TacticalOrder } from '../types/game';
 import { GameHUD } from './GameHUD';
+import { OnScreenControls } from './OnScreenControls';
 
 interface GameCanvasProps {
   mission: MissionDef;
@@ -12,6 +13,9 @@ interface GameCanvasProps {
   onPause: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  isCustomizingControls?: boolean;
+  onExitCustomizeControls?: () => void;
+  onOpenCustomizeControls?: () => void;
 }
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({
@@ -22,17 +26,44 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onVictory,
   onPause,
   isMuted,
-  onToggleMute
+  onToggleMute,
+  isCustomizingControls,
+  onExitCustomizeControls,
+  onOpenCustomizeControls
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [, setRerender] = useState(0);
+  const [localCustomizing, setLocalCustomizing] = useState(false);
 
-  // Joysticks touch tracking
-  const movePadRef = useRef<HTMLDivElement | null>(null);
-  const moveNubRef = useRef<HTMLDivElement | null>(null);
-  const aimPadRef = useRef<HTMLDivElement | null>(null);
-  const aimNubRef = useRef<HTMLDivElement | null>(null);
+  const isEditingControls = isCustomizingControls !== undefined ? isCustomizingControls : localCustomizing;
+
+  const handleOpenControlsEditor = () => {
+    if (onOpenCustomizeControls) {
+      onOpenCustomizeControls();
+    } else {
+      setLocalCustomizing(true);
+    }
+  };
+
+  const handleExitControlsEditor = () => {
+    if (onExitCustomizeControls) {
+      onExitCustomizeControls();
+    } else {
+      setLocalCustomizing(false);
+    }
+  };
+
+  // Pause the game loop while positioning controls
+  useEffect(() => {
+    if (engineRef.current) {
+      if (isEditingControls) {
+        engineRef.current.isPaused = true;
+      } else {
+        engineRef.current.isPaused = false;
+      }
+    }
+  }, [isEditingControls]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -126,98 +157,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     window.addEventListener('mouseup', handleMouseUp);
     window.addEventListener('mousemove', handleMouseMove);
 
-    // Setup Dual Touch Joysticks
-    const setupJoystick = (
-      padEl: HTMLElement,
-      nubEl: HTMLElement,
-      onVector: (x: number, y: number, active: boolean) => void
-    ) => {
-      let touchId: number | null = null;
-      let centerX = 0, centerY = 0;
-      const maxDist = 32;
-
-      const onTouchStart = (e: TouchEvent) => {
-        if (touchId !== null) return;
-        const touch = e.changedTouches[0];
-        touchId = touch.identifier;
-        const rect = padEl.getBoundingClientRect();
-        centerX = rect.left + rect.width / 2;
-        centerY = rect.top + rect.height / 2;
-        padEl.classList.add('opacity-100');
-        updatePosition(touch.clientX, touch.clientY);
-        e.preventDefault();
-      };
-
-      const updatePosition = (clientX: number, clientY: number) => {
-        const dx = clientX - centerX;
-        const dy = clientY - centerY;
-        const dist = Math.min(Math.hypot(dx, dy), maxDist);
-        const angle = Math.atan2(dy, dx);
-        const nx = Math.cos(angle) * dist;
-        const ny = Math.sin(angle) * dist;
-        nubEl.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`;
-        onVector(dist > 5 ? Math.cos(angle) : 0, dist > 5 ? Math.sin(angle) : 0, dist > 5);
-      };
-
-      const onTouchMove = (e: TouchEvent) => {
-        if (touchId === null) return;
-        for (let i = 0; i < e.touches.length; i++) {
-          if (e.touches[i].identifier === touchId) {
-            updatePosition(e.touches[i].clientX, e.touches[i].clientY);
-            break;
-          }
-        }
-        e.preventDefault();
-      };
-
-      const onTouchEnd = (e: TouchEvent) => {
-        for (let i = 0; i < e.changedTouches.length; i++) {
-          if (e.changedTouches[i].identifier === touchId) {
-            touchId = null;
-            nubEl.style.transform = 'translate(-50%, -50%)';
-            padEl.classList.remove('opacity-100');
-            onVector(0, 0, false);
-            break;
-          }
-        }
-      };
-
-      padEl.addEventListener('touchstart', onTouchStart, { passive: false });
-      window.addEventListener('touchmove', onTouchMove, { passive: false });
-      window.addEventListener('touchend', onTouchEnd);
-      window.addEventListener('touchcancel', onTouchEnd);
-
-      return () => {
-        padEl.removeEventListener('touchstart', onTouchStart);
-        window.removeEventListener('touchmove', onTouchMove);
-        window.removeEventListener('touchend', onTouchEnd);
-        window.removeEventListener('touchcancel', onTouchEnd);
-      };
-    };
-
-    let cleanupMove: (() => void) | undefined;
-    let cleanupAim: (() => void) | undefined;
-
-    if (movePadRef.current && moveNubRef.current) {
-      cleanupMove = setupJoystick(
-        movePadRef.current,
-        moveNubRef.current,
-        (x, y) => {
-          engine.moveInput = { x, y };
-        }
-      );
-    }
-
-    if (aimPadRef.current && aimNubRef.current) {
-      cleanupAim = setupJoystick(
-        aimPadRef.current,
-        aimNubRef.current,
-        (x, y, active) => {
-          engine.aimInput = { active, x, y };
-        }
-      );
-    }
-
     return () => {
       engine.stop();
       window.removeEventListener('resize', handleResize);
@@ -226,8 +165,6 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       window.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('mousemove', handleMouseMove);
-      if (cleanupMove) cleanupMove();
-      if (cleanupAim) cleanupAim();
     };
   }, [mission, squad, upgrades]);
 
@@ -243,33 +180,19 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           onPause={onPause}
           isMuted={isMuted}
           onToggleMute={onToggleMute}
+          onOpenControlSettings={handleOpenControlsEditor}
         />
       )}
 
-      {/* Touch Joysticks for Mobile / Touch Devices (Z-10 so they never block HUD/modals) */}
-      <div className={`md:hidden ${engineRef.current?.isPaused ? 'pointer-events-none opacity-0' : 'transition-opacity duration-200'}`}>
-        {/* Movement Joystick (Bottom Left) */}
-        <div
-          ref={movePadRef}
-          className="absolute bottom-4 left-4 w-20 h-20 rounded-full bg-white/10 border border-white/20 backdrop-blur-sm z-10 opacity-60 transition-opacity pointer-events-auto touch-none"
-        >
-          <div
-            ref={moveNubRef}
-            className="absolute top-1/2 left-1/2 w-8 h-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff9d42] border border-white shadow-md pointer-events-none"
-          />
-        </div>
-
-        {/* Aim / Fire Joystick (Bottom Right) */}
-        <div
-          ref={aimPadRef}
-          className="absolute bottom-4 right-4 w-20 h-20 rounded-full bg-white/10 border border-[#ff4757]/30 backdrop-blur-sm z-10 opacity-60 transition-opacity pointer-events-auto touch-none"
-        >
-          <div
-            ref={aimNubRef}
-            className="absolute top-1/2 left-1/2 w-8 h-8 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4757] border border-white shadow-md pointer-events-none"
-          />
-        </div>
-      </div>
+      {/* Customizable Tactical Buttons (Movement & Attack - Resizable & Freely Draggable) */}
+      {engineRef.current && (
+        <OnScreenControls
+          engine={engineRef.current}
+          isEditing={isEditingControls}
+          onExitEditing={handleExitControlsEditor}
+          onOpenEditing={handleOpenControlsEditor}
+        />
+      )}
     </div>
   );
 };

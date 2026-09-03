@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CHARACTERS } from '../game/characters';
 import { TacticalOrder } from '../types/game';
-import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation } from 'lucide-react';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 
@@ -11,13 +11,15 @@ interface GameHUDProps {
   onPause: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
+  onOpenControlSettings?: () => void;
 }
 
 export const GameHUD: React.FC<GameHUDProps> = ({
   engine,
   onPause,
   isMuted,
-  onToggleMute
+  onToggleMute,
+  onOpenControlSettings
 }) => {
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   // Auto-open tutorial only ONCE on the very first play session
@@ -445,9 +447,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
-        {/* Top Right: Minimap & Pause/Mute */}
+        {/* Top Right: Minimap & Controls/Pause/Mute */}
         <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
           <div className="flex items-center gap-1.5">
+            {onOpenControlSettings && (
+              <button
+                onClick={() => {
+                  sound.playButtonClick();
+                  onOpenControlSettings();
+                }}
+                className="p-1.5 bg-[#180d07]/90 hover:bg-[#2b170c] border border-[#381f12] hover:border-[#ff9d42] rounded-lg text-[#ffb454] transition-colors cursor-pointer"
+                title="Ajustar Tamaño y Posición de Botones de Control"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               onClick={() => {
                 sound.playButtonClick();
