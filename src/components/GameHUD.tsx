@@ -125,13 +125,36 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               mmCtx.stroke();
               mmCtx.restore();
             } else if (e.type === 'boss_behemoth') {
+              // --- BOSS BEHEMOTH (PULSING CRIMSON & GOLD TARGET RADAR BEACON) ---
+              const time = Date.now() * 0.006;
+              const pulse = 1 + Math.sin(time * 3) * 0.4;
+
+              mmCtx.save();
+              // Outer danger ring
+              mmCtx.fillStyle = 'rgba(255, 45, 85, 0.45)';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 8 * pulse, 0, Math.PI * 2);
+              mmCtx.fill();
+
+              // High-contrast gold rim
+              mmCtx.strokeStyle = '#ffd700';
+              mmCtx.lineWidth = 1.8;
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 5.5, 0, Math.PI * 2);
+              mmCtx.stroke();
+
+              // Solid crimson core
               mmCtx.fillStyle = '#ff2d55';
               mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 5, 0, Math.PI * 2);
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 4, 0, Math.PI * 2);
               mmCtx.fill();
-              mmCtx.strokeStyle = '#ffffff';
-              mmCtx.lineWidth = 1;
-              mmCtx.stroke();
+
+              // White center pip
+              mmCtx.fillStyle = '#ffffff';
+              mmCtx.beginPath();
+              mmCtx.arc(e.x * scaleX, e.y * scaleY, 1.5, 0, Math.PI * 2);
+              mmCtx.fill();
+              mmCtx.restore();
             } else {
               mmCtx.fillStyle = '#ff4757';
               mmCtx.beginPath();
@@ -258,6 +281,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     });
   }
 
+  // Add Boss Behemoth in Cráter Central / boss_hunt (Offscreen Crimson Beacon)
+  if (engine.mission.type === 'boss_hunt') {
+    const boss = engine.enemies.find(e => e.type === 'boss_behemoth' && e.hp > 0);
+    if (boss) {
+      checkAndAddBeacon('boss_behemoth', boss.x, boss.y, '💀 JEFE: CIBER-BEHEMOTH', '#ff2d55');
+    }
+  }
+
   // Add Escort Titan (Green Beacon)
   if (engine.mission.type === 'escort' && engine.escortTitan && engine.escortTitan.hp > 0) {
     checkAndAddBeacon('titan', engine.escortTitan.x, engine.escortTitan.y, 'TITÁN ANCESTRAL', '#2ed573');
@@ -361,7 +392,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               ENEMIGOS: {engine.enemies.length + engine.enemiesToSpawnInWave}
             </span>
 
-            {/* Survival Mode 2:30 Countdown Badge */}
+            {/* Survival Mode 1:00 Countdown Badge */}
             {engine.mission.type === 'survival' && (
               <>
                 <span className="w-px h-2.5 bg-[#381f12]" />
@@ -371,11 +402,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     TIEMPO: {Math.floor(engine.survivalTimeRemaining / 60)}:{Math.floor(engine.survivalTimeRemaining % 60).toString().padStart(2, '0')}
                   </span>
                   <span className="text-[#4dffc7] text-[8px] sm:text-[9px] font-normal bg-[#180d07] px-1 py-0.2 rounded border border-[#381f12]">
-                    {Math.round((1 - engine.survivalTimeRemaining / 150) * 100)}%
+                    {Math.round((1 - engine.survivalTimeRemaining / (engine.survivalTargetTime || 60)) * 100)}%
                   </span>
                 </span>
               </>
             )}
+
+            {/* Boss Hunt - Ciber-Behemoth MK-X Objective Status */}
+            {engine.mission.type === 'boss_hunt' && (() => {
+              const boss = engine.enemies.find(e => e.type === 'boss_behemoth');
+              if (!boss) return null;
+              const hpPct = Math.round((boss.hp / boss.maxHp) * 100);
+              return (
+                <>
+                  <span className="w-px h-2.5 bg-[#381f12]" />
+                  <span className="text-[#ff2d55] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5 animate-pulse">
+                    <span>💀 JEFE:</span>
+                    <span className="text-[#fdf3ec] font-mono">{hpPct}%</span>
+                    {boss.shieldHp !== undefined && boss.shieldHp > 0 && (
+                      <span className="text-[#5ce1e6] text-[8px] sm:text-[9px] bg-[#0c242b] px-1 rounded border border-[#5ce1e6]/40">
+                        🛡️ ESCUDO
+                      </span>
+                    )}
+                  </span>
+                </>
+              );
+            })()}
 
             {/* Escort Titan Objective Counter in Emerald Green */}
             {engine.mission.type === 'escort' && engine.escortTitan && (
@@ -445,6 +497,41 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span>GUÍA [?]</span>
             </button>
           </div>
+
+          {/* Boss Priority Tracker Bar (Cráter Central / Boss Hunt) */}
+          {engine.mission.type === 'boss_hunt' && (() => {
+            const boss = engine.enemies.find(e => e.type === 'boss_behemoth' && e.hp > 0);
+            if (!boss) return null;
+            const hpRatio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+            const hasShield = boss.shieldHp !== undefined && boss.shieldHp > 0 && boss.maxShieldHp !== undefined;
+            const shieldRatio = hasShield ? Math.max(0, Math.min(1, boss.shieldHp! / boss.maxShieldHp!)) : 0;
+            return (
+              <div className="mt-1 w-64 sm:w-80 bg-[#160a06]/95 border border-[#ff2d55]/70 rounded-xl p-1.5 px-2.5 shadow-[0_0_20px_rgba(255,45,85,0.25)] backdrop-blur-md flex flex-col gap-1">
+                <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono leading-tight">
+                  <span className="font-bold text-[#ff2d55] flex items-center gap-1">
+                    <span className="animate-pulse">💀</span> CIBER-BEHEMOTH MK-X
+                  </span>
+                  <span className="text-[#fdf3ec] font-bold">
+                    {Math.round(boss.hp)} / {boss.maxHp} HP ({Math.round(hpRatio * 100)}%)
+                  </span>
+                </div>
+                {hasShield && (
+                  <div className="w-full h-1 bg-[#10232a] rounded-full overflow-hidden border border-[#5ce1e6]/40">
+                    <div
+                      className="h-full bg-[#5ce1e6] transition-all duration-150"
+                      style={{ width: `${shieldRatio * 100}%` }}
+                    />
+                  </div>
+                )}
+                <div className="w-full h-2 bg-[#2a1012] rounded-full overflow-hidden border border-[#ff2d55]/40">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#ff4757] to-[#ff2d55] transition-all duration-150"
+                    style={{ width: `${hpRatio * 100}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Top Right: Minimap & Controls/Pause/Mute */}

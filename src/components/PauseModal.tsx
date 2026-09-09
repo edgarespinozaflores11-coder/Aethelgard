@@ -28,6 +28,20 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   const [settings, setSettings] = useState<CombatSettings>(() => getSavedCombatSettings());
   const [activeTab, setActiveTab] = useState<'menu' | 'balance'>('menu');
 
+  // Allow pressing Escape to resume
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        if (!showTutorial) {
+          sound.playButtonClick();
+          onResume();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onResume, showTutorial]);
+
   const updateSetting = <K extends keyof CombatSettings>(key: K, value: CombatSettings[K]) => {
     const updated = { ...settings, [key]: value };
     setSettings(updated);

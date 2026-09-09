@@ -156,7 +156,7 @@ export const MissionMap: React.FC<MissionMapProps> = ({
 
                         {mission.type === 'survival' && (
                           <span className="px-1.5 py-0.2 rounded bg-[#e056fd]/20 border border-[#e056fd]/40 text-[8px] font-mono text-[#e056fd]">
-                            2:30 MIN
+                            1:00 MIN
                           </span>
                         )}
                       </div>

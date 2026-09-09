@@ -83,16 +83,16 @@ export const MISSIONS: MissionDef[] = [
   },
   {
     id: 'mission_survival',
-    title: 'Protocolo Égida: Supervivencia Infinita (2:30)',
+    title: 'Protocolo Égida: Supervivencia Infinita',
     subtitle: 'La Última Línea de Resistencia Marciana',
     type: 'survival',
     difficulty: 5,
     rewardCredits: 1800,
     rewardCores: 10,
-    description: 'Enfréntate a las oleadas biocibernéticas en un colosal campo de batalla marciano. ¡Resiste con vida durante 2 minutos y 30 segundos (2:30) hasta que el contador llegue a 0 para ganar la misión y extraer!',
-    briefing: 'Un asalto incesante se aproxima sobre la arena roja. La nave de extracción dimensional llegará exactamente en 2:30 minutos. Defiende tu posición y resiste con tu escuadrón hasta que el contador llegue a 0.',
+    description: 'Enfréntate a las oleadas biocibernéticas en un colosal campo de batalla marciano. ¡Resiste con vida durante 1 minuto (1:00) hasta que el contador llegue a 0 para ganar la misión y extraer!',
+    briefing: 'Un asalto incesante se aproxima sobre la arena roja. La nave de extracción dimensional llegará exactamente en 1:00 minuto. Defiende tu posición y resiste con tu escuadrón hasta que el contador llegue a 0.',
     objectives: [
-      'Sobrevive 2:30 minutos ante las oleadas continuas',
+      'Sobrevive 1:00 minuto ante las oleadas continuas',
       'Mantén con vida a tu líder y aprovecha las sinergias',
       '¡Al llegar el contador a 0:00 ganas la misión y extraes!'
     ],

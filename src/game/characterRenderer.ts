@@ -441,7 +441,169 @@ export function drawProceduralEnemy(
     ctx.beginPath();
     ctx.arc(0, e.radius * 0.6, 3 + Math.sin(globalTime * 15) * 1.5, 0, Math.PI * 2);
     ctx.fill();
-  } else if (e.type === 'tank' || e.type === 'boss_behemoth') {
+  } else if (e.type === 'boss_behemoth') {
+    // --- COLOSSAL CYBER-BEHEMOTH MK-X (CRÁTER CENTRAL BOSS) ---
+    const bob = isMoving ? Math.sin(walkCycle * 0.4) * 2.5 : Math.sin(globalTime * 2.5) * 1.5;
+    const pulse = 1 + Math.sin(globalTime * 4) * 0.12;
+
+    // 1. Pulsing Crimson Hazard Radar Halo & Targeting Crosshair on ground
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 45, 85, 0.22)';
+    ctx.beginPath();
+    ctx.arc(0, 0, (e.radius + 22) * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255, 45, 85, 0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, (e.radius + 12) * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating Laser Crosshair Rings
+    ctx.save();
+    ctx.rotate(globalTime * 0.8);
+    ctx.strokeStyle = '#ff2d55';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 32, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 4 Corner Target Brackets
+    for (let b = 0; b < 4; b++) {
+      ctx.save();
+      ctx.rotate((b * Math.PI) / 2);
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(e.radius + 26, -10);
+      ctx.lineTo(e.radius + 26, 10);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.restore();
+
+    ctx.translate(0, bob);
+
+    // 2. Heavy Dual Track Assemblies (Front & Back treads)
+    ctx.fillStyle = '#0f0805';
+    ctx.fillRect(-e.radius - 8, -e.radius * 0.9, 14, e.radius * 1.8);
+    ctx.fillRect(e.radius - 6, -e.radius * 0.9, 14, e.radius * 1.8);
+
+    // Tread segment plates
+    ctx.strokeStyle = '#2e140c';
+    ctx.lineWidth = 1.5;
+    for (let step = -e.radius * 0.8; step < e.radius * 0.8; step += 14) {
+      ctx.beginPath();
+      ctx.moveTo(-e.radius - 8, step);
+      ctx.lineTo(-e.radius + 6, step);
+      ctx.moveTo(e.radius - 6, step);
+      ctx.lineTo(e.radius + 8, step);
+      ctx.stroke();
+    }
+
+    // 3. Heavy Armored Titan Hull (Crimson, Black & Gold Trim)
+    ctx.fillStyle = '#260a0d';
+    ctx.beginPath();
+    ctx.roundRect(-e.radius * 0.85, -e.radius * 0.85, e.radius * 1.7, e.radius * 1.7, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#ff2d55';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Secondary Reinforced Armor Plates
+    ctx.fillStyle = '#401117';
+    ctx.beginPath();
+    ctx.roundRect(-e.radius * 0.65, -e.radius * 0.65, e.radius * 1.3, e.radius * 1.3, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 4. Dual Siege Heavy Cannons
+    ctx.fillStyle = '#140707';
+    ctx.fillRect(-18, -e.radius - 14, 10, 24);
+    ctx.fillRect(8, -e.radius - 14, 10, 24);
+    ctx.fillStyle = '#ff2d55';
+    ctx.fillRect(-16, -e.radius - 16, 6, 4);
+    ctx.fillRect(10, -e.radius - 16, 6, 4);
+
+    // 5. Glowing Central Overcharged Dark Matter Reactor Core
+    const bossCoreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 0.42);
+    bossCoreGrad.addColorStop(0, '#ffffff');
+    bossCoreGrad.addColorStop(0.3, '#ff7675');
+    bossCoreGrad.addColorStop(0.7, '#ff2d55');
+    bossCoreGrad.addColorStop(1, '#2c0408');
+    ctx.fillStyle = bossCoreGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius * 0.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 6. OVERHEAD BOSS TARGET MARKER & EXTENDED HEALTH/SHIELD BARS
+    const barW = e.radius * 2.8;
+    const barY = -e.radius - 28;
+
+    // A. Priority Target Arrow Indicator (🔻 Bobbing)
+    const arrowBob = Math.sin(globalTime * 7) * 4;
+    ctx.save();
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillStyle = '#ff2d55';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 6;
+    ctx.fillText('▼', 0, barY - 26 + arrowBob);
+    ctx.restore();
+
+    // B. Boss Tag: "⚠️ OBJETIVO: CIBER-BEHEMOTH MK-X [JEFE]"
+    ctx.save();
+    ctx.fillStyle = '#ff2d55';
+    ctx.font = "bold 11px 'Space Grotesk', monospace";
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 6;
+    ctx.fillText('⚠️ JEFE: CIBER-BEHEMOTH MK-X', 0, barY - 14);
+    ctx.restore();
+
+    // C. Shield Bar (Cyan, if shield is active)
+    if (e.shieldHp !== undefined && e.maxShieldHp !== undefined && e.shieldHp > 0) {
+      const shieldRatio = Math.max(0, Math.min(1, e.shieldHp / e.maxShieldHp));
+      ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
+      ctx.fillRect(-barW / 2, barY - 7, barW, 5);
+      ctx.fillStyle = '#5ce1e6';
+      ctx.fillRect(-barW / 2, barY - 7, barW * shieldRatio, 5);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-barW / 2, barY - 7, barW, 5);
+    }
+
+    // D. Massive Crimson Boss Health Bar
+    const hpRatio = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    ctx.fillStyle = 'rgba(10, 6, 4, 0.9)';
+    ctx.fillRect(-barW / 2, barY, barW, 8);
+    const hpGrad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0);
+    hpGrad.addColorStop(0, '#ff4757');
+    hpGrad.addColorStop(1, '#ff2d55');
+    ctx.fillStyle = hpGrad;
+    ctx.fillRect(-barW / 2, barY, barW * hpRatio, 8);
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-barW / 2, barY, barW, 8);
+
+    // E. Exact HP Readout on Health Bar
+    ctx.save();
+    ctx.font = 'bold 9px monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 3;
+    ctx.fillText(`${Math.round(e.hp)} / ${e.maxHp} HP (${Math.round(hpRatio * 100)}%)`, 0, barY + 7);
+    ctx.restore();
+  } else if (e.type === 'tank') {
     // Heavy armored tank with treads / armored plates
     const bob = isMoving ? Math.sin(walkCycle * 0.5) * 1.5 : 0;
     ctx.translate(0, bob);
@@ -505,8 +667,8 @@ export function drawProceduralEnemy(
     ctx.stroke();
   }
 
-  // Health Bar for tougher units
-  if (e.maxHp > 30) {
+  // Health Bar for tougher units (generator and boss have their own dedicated health displays)
+  if (e.maxHp > 30 && e.type !== 'generator' && e.type !== 'boss_behemoth') {
     const barW = e.radius * 2 + 10;
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(-barW / 2, -e.radius - 10, barW, 4);

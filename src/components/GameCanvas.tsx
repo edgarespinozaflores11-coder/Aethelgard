@@ -10,7 +10,9 @@ interface GameCanvasProps {
   upgrades: UpgradeItem[];
   onGameOver: (stats: any) => void;
   onVictory: (stats: any) => void;
+  isPaused?: boolean;
   onPause: () => void;
+  onResume?: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
   isCustomizingControls?: boolean;
@@ -24,7 +26,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   upgrades,
   onGameOver,
   onVictory,
+  isPaused,
   onPause,
+  onResume,
   isMuted,
   onToggleMute,
   isCustomizingControls,
@@ -37,6 +41,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   const [localCustomizing, setLocalCustomizing] = useState(false);
 
   const isEditingControls = isCustomizingControls !== undefined ? isCustomizingControls : localCustomizing;
+  const isEffectivelyPaused = Boolean(isPaused || isEditingControls);
 
   const handleOpenControlsEditor = () => {
     if (onOpenCustomizeControls) {
@@ -54,16 +59,17 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     }
   };
 
-  // Pause the game loop while positioning controls
+  // Pause the game loop while paused or positioning controls
   useEffect(() => {
     if (engineRef.current) {
-      if (isEditingControls) {
-        engineRef.current.isPaused = true;
-      } else {
-        engineRef.current.isPaused = false;
+      engineRef.current.isPaused = isEffectivelyPaused;
+      if (isEffectivelyPaused) {
+        engineRef.current.moveInput = { x: 0, y: 0 };
+        engineRef.current.aimInput = { active: false, x: 0, y: 0 };
+        engineRef.current.isMouseDown = false;
       }
     }
-  }, [isEditingControls]);
+  }, [isEffectivelyPaused]);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -83,6 +89,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     // Initialize Game Engine
     const engine = new GameEngine(canvas, mission, squad, upgrades);
+    engine.isPaused = isEffectivelyPaused;
     engineRef.current = engine;
 
     engine.onStateChange = () => {
@@ -100,6 +107,20 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const keysDown: { [key: string]: boolean } = {};
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
+
+      // Toggle pause with Escape
+      if (key === 'escape') {
+        if (engine.isPaused) {
+          if (onResume) onResume();
+        } else {
+          onPause();
+        }
+        return;
+      }
+
+      // If the game is paused or editing controls, do not accept gameplay commands
+      if (engine.isPaused) return;
+
       keysDown[key] = true;
 
       // Update movement vector
@@ -123,13 +144,16 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       if (key === '2') engine.setTacticalOrder('focus_fire');
       if (key === '3') engine.setTacticalOrder('defend');
       if (key === '4') engine.setTacticalOrder('unleash_synergy');
-
-      if (key === 'escape') onPause();
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       keysDown[key] = false;
+
+      if (engine.isPaused) {
+        engine.moveInput = { x: 0, y: 0 };
+        return;
+      }
 
       let mx = 0, my = 0;
       if (keysDown['w'] || keysDown['arrowup']) my -= 1;
@@ -141,6 +165,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
 
     // Mouse handlers
     const handleMouseDown = (e: MouseEvent) => {
+      if (engine.isPaused) return;
       engine.isMouseDown = true;
       engine.mousePos = { x: e.clientX, y: e.clientY };
     };
@@ -148,6 +173,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
       engine.isMouseDown = false;
     };
     const handleMouseMove = (e: MouseEvent) => {
+      if (engine.isPaused) return;
       engine.mousePos = { x: e.clientX, y: e.clientY };
     };
 

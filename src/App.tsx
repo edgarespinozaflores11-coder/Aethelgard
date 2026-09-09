@@ -186,7 +186,9 @@ export default function App() {
           upgrades={upgrades}
           onGameOver={handleGameOver}
           onVictory={handleVictory}
+          isPaused={isPaused}
           onPause={() => setIsPaused(true)}
+          onResume={() => setIsPaused(false)}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
           isCustomizingControls={isCustomizingControls}

@@ -186,9 +186,9 @@ export class GameEngine {
   public emergencyShieldAvailable: boolean = true;
   public timeSinceLastDamageTaken: number = 10;
   public combatSettings: CombatSettings = getSavedCombatSettings();
-  public survivalTimeRemaining: number = 150;
-  public survivalTargetTime: number = 150;
-  private lastSurvivalMilestoneAnnounced: number = 150;
+  public survivalTimeRemaining: number = 60;
+  public survivalTargetTime: number = 60;
+  private lastSurvivalMilestoneAnnounced: number = 60;
 
   // Boss state
   public bossState: {
@@ -453,10 +453,10 @@ export class GameEngine {
       this.spawnBoss();
       this.startNextWave();
     } else if (this.mission.type === 'survival') {
-      this.survivalTimeRemaining = 150;
-      this.survivalTargetTime = 150;
-      this.lastSurvivalMilestoneAnnounced = 150;
-      this.addFloatingText('⏱️ OBJETIVO: ¡SOBREVIVE 2:30 MINUTOS PARA GANAR!', this.playerPos.x, this.playerPos.y - 60, '#ffd700', 20, true);
+      this.survivalTimeRemaining = 60;
+      this.survivalTargetTime = 60;
+      this.lastSurvivalMilestoneAnnounced = 60;
+      this.addFloatingText('⏱️ OBJETIVO: ¡SOBREVIVE 1:00 MINUTO PARA GANAR!', this.playerPos.x, this.playerPos.y - 60, '#ffd700', 20, true);
       this.startNextWave();
     } else {
       this.startNextWave();
@@ -548,11 +548,11 @@ export class GameEngine {
       vx: 0,
       vy: 0,
       radius: 65,
-      hp: Math.round(3600 * diffScale),
-      maxHp: Math.round(3600 * diffScale),
+      hp: Math.round(2400 * diffScale),
+      maxHp: Math.round(2400 * diffScale),
       speed: 48,
       color: '#ff2d55',
-      damage: Math.round(48 * diffScale),
+      damage: Math.round(44 * diffScale),
       fireCooldown: 1000,
       fireTimer: 400,
       isRanged: true,
@@ -565,18 +565,18 @@ export class GameEngine {
       markTimer: 0,
       rotation: 0,
       flashTimer: 0,
-      shieldHp: Math.round(900 * diffScale),
-      maxShieldHp: Math.round(900 * diffScale)
+      shieldHp: Math.round(600 * diffScale),
+      maxShieldHp: Math.round(600 * diffScale)
     });
 
     this.bossState = {
       phase: 1,
       attackPatternTimer: 0,
       shieldDrones: [
-        { x: W / 2 - 95, y: 450, angle: 0, hp: 180 },
-        { x: W / 2 + 95, y: 450, angle: Math.PI, hp: 180 },
-        { x: W / 2, y: 450 - 95, angle: Math.PI / 2, hp: 180 },
-        { x: W / 2, y: 450 + 95, angle: (3 * Math.PI) / 2, hp: 180 }
+        { x: W / 2 - 95, y: 450, angle: 0, hp: 130 },
+        { x: W / 2 + 95, y: 450, angle: Math.PI, hp: 130 },
+        { x: W / 2, y: 450 - 95, angle: Math.PI / 2, hp: 130 },
+        { x: W / 2, y: 450 + 95, angle: (3 * Math.PI) / 2, hp: 130 }
       ]
     };
   }
@@ -715,12 +715,12 @@ export class GameEngine {
       }
     }
 
-    // Survival Mode Countdown (2:30 -> 0:00)
+    // Survival Mode Countdown (1:00 -> 0:00)
     if (this.mission.type === 'survival') {
       this.survivalTimeRemaining = Math.max(0, this.survivalTimeRemaining - dt);
 
-      // Milestone announcements (e.g. 2:00, 1:30, 1:00, 0:30, 0:10)
-      const milestones = [120, 90, 60, 30, 10];
+      // Milestone announcements (e.g. 45s, 30s, 15s, 5s)
+      const milestones = [45, 30, 15, 5];
       for (const m of milestones) {
         if (this.lastSurvivalMilestoneAnnounced > m && this.survivalTimeRemaining <= m) {
           this.lastSurvivalMilestoneAnnounced = m;
@@ -731,7 +731,7 @@ export class GameEngine {
             `⏳ ¡TIEMPO RESTANTE: ${timeStr} PARA LA VICTORIA!`,
             this.playerPos.x,
             this.playerPos.y - 65,
-            m <= 30 ? '#ff4757' : '#ffd700',
+            m <= 15 ? '#ff4757' : '#ffd700',
             20,
             true
           );
