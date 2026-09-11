@@ -6,7 +6,8 @@ export const DEFAULT_COMBAT_SETTINGS: CombatSettings = {
   healthDrops: 'abundant', // 'abundant' (45%), 'normal' (28%), 'scarce' (12%)
   passiveRegen: true, // +5 HP/s when out of combat for 3.5s
   emergencyShield: true, // Second wind / Defibrillator once per run
-  autoAim: true
+  autoAim: true,
+  perspective3D: true
 };
 
 const STORAGE_KEY = 'sinergia_combat_settings_v2';

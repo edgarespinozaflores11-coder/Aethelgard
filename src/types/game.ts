@@ -104,6 +104,7 @@ export interface CombatSettings {
   passiveRegen: boolean; // slowly regens health out of combat
   emergencyShield: boolean; // prevents 1 lethal blow and grants invulnerability & second wind
   autoAim: boolean;
+  perspective3D: boolean; // 2.5D Brawl Stars isometric/tilted perspective
 }
 
 export interface HealthPickup {

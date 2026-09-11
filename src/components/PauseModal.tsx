@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Play, RotateCcw, Home, Volume2, VolumeX, HelpCircle, Sliders, Shield, Heart, Zap, Crosshair, Sparkles } from 'lucide-react';
+import { Play, RotateCcw, Home, Volume2, VolumeX, HelpCircle, Sliders, Shield, Heart, Zap, Crosshair, Sparkles, Box } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 import { CombatSettings, EnemyDensityOption, ResistanceOption, HealthDropOption } from '../types/game';
@@ -328,6 +328,30 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                     }`}
                   >
                     {settings.autoAim ? 'SÍ' : 'NO'}
+                  </button>
+                </div>
+
+                <div className="h-px bg-[#29170e]" />
+
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-mono text-[#fdf3ec]">
+                    <div className="font-bold flex items-center gap-1.5 text-[#5ce1e6]">
+                      <Box className="w-3 h-3" /> Perspectiva 2.5D (Estilo Brawl Stars)
+                    </div>
+                    <div className="text-[10px] text-[#a3846f]">Sombras de suelo, relieve cel-shaded y orden de profundidad Y</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      sound.playButtonClick();
+                      updateSetting('perspective3D', settings.perspective3D === false ? true : false);
+                    }}
+                    className={`px-3 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer transition-all ${
+                      settings.perspective3D !== false
+                        ? 'bg-[#5ce1e6] text-black'
+                        : 'bg-[#24130b] text-[#a3846f] border border-[#381f12]'
+                    }`}
+                  >
+                    {settings.perspective3D !== false ? 'SÍ' : 'NO'}
                   </button>
                 </div>
               </div>

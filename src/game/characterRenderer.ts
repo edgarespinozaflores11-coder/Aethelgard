@@ -16,6 +16,7 @@ interface DrawCharacterOptions {
   maxHp: number;
   globalTime: number;
   showHealthBar?: boolean;
+  perspective3D?: boolean;
 }
 
 export function drawProceduralCharacter({
@@ -33,7 +34,8 @@ export function drawProceduralCharacter({
   currentHp,
   maxHp,
   globalTime,
-  showHealthBar = true
+  showHealthBar = true,
+  perspective3D = true
 }: DrawCharacterOptions) {
   ctx.save();
 
@@ -54,16 +56,30 @@ export function drawProceduralCharacter({
   const isFacingLeft = Math.cos(aimAngle) < 0;
   const flipFactor = isFacingLeft ? -1 : 1;
 
-  // 1. Soft Dynamic Ground Shadow
+  // Height lift for 2.5D Brawl Stars perspective (upright vertical stance)
+  const zLift = perspective3D ? 5 : 0;
+
+  // 1. Soft Dynamic Ground Shadow (Brawl Stars Style)
   ctx.save();
   const shadowScale = isMoving ? 1 - (bobbing / 16) : 1;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(x, y + 14, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (perspective3D) {
+    const shadowGrad = ctx.createRadialGradient(x, y + 14, 2, x, y + 14, 16 * shadowScale);
+    shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+    shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.35)');
+    shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 14, 16 * shadowScale, 7.5 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 14, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
-  // 2. Animated Feet / Boots
+  // 2. Animated Feet / Boots (Grounded)
   ctx.save();
   ctx.translate(x, y + 10);
   
@@ -111,9 +127,9 @@ export function drawProceduralCharacter({
 
   ctx.restore();
 
-  // 3. Body Container (Applies Bobbing, Squash/Stretch & Wobble)
+  // 3. Body Container (Applies 3D Z-Lift, Bobbing, Squash/Stretch & Wobble)
   ctx.save();
-  ctx.translate(x, y - bobbing);
+  ctx.translate(x, y - bobbing - zLift);
   ctx.rotate(tiltAngle);
   ctx.scale(squashX, squashY);
 
@@ -135,17 +151,27 @@ export function drawProceduralCharacter({
   ctx.arc(-7 * flipFactor, -4, 5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Torso / Armor Body
-  const bodyGrad = ctx.createLinearGradient(0, -12, 0, 6);
+  // Torso / Armor Body (3D Cel-shaded gradient)
+  const bodyGrad = ctx.createLinearGradient(0, -14, 0, 8);
   bodyGrad.addColorStop(0, charDef.avatarColor);
-  bodyGrad.addColorStop(1, '#1e1410');
+  bodyGrad.addColorStop(0.65, charDef.avatarColor);
+  bodyGrad.addColorStop(1, '#150d09');
   ctx.fillStyle = bodyGrad;
   ctx.beginPath();
   ctx.ellipse(0, -2, 11, 10, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = isLeader ? '#ffd700' : '#ffffff';
-  ctx.lineWidth = isLeader ? 2 : 1.5;
+  ctx.lineWidth = isLeader ? 2.2 : 1.5;
   ctx.stroke();
+
+  // 3D Top Shoulder Highlights
+  if (perspective3D) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -2, 10, -Math.PI * 0.85, -Math.PI * 0.15);
+    ctx.stroke();
+  }
 
   // Chest Armor Plate / Crest
   ctx.fillStyle = isNative ? '#1b4332' : '#331a0e';
@@ -156,14 +182,27 @@ export function drawProceduralCharacter({
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // Head / Helmet
-  ctx.fillStyle = charDef.avatarColor;
+  // Head / Helmet with 3D spherical shading
+  const headGrad = ctx.createRadialGradient(-2, -15, 1, 0, -13, 8);
+  headGrad.addColorStop(0, '#ffffff');
+  headGrad.addColorStop(0.25, charDef.avatarColor);
+  headGrad.addColorStop(1, '#1b120c');
+  ctx.fillStyle = headGrad;
   ctx.beginPath();
   ctx.arc(0, -13, 7.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 1.5;
   ctx.stroke();
+
+  // 3D Rim Light on top of helmet
+  if (perspective3D) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -13, 6.5, -Math.PI * 0.8, -Math.PI * 0.2);
+    ctx.stroke();
+  }
 
   // Visor / Cybernetic Eyes / Bio Glow (Faces aiming direction)
   const visorOffsetX = 2.5 * flipFactor;
@@ -191,7 +230,7 @@ export function drawProceduralCharacter({
 
   // 4. Weapon & Hands (Aimed dynamically towards target with Recoil Kickback)
   ctx.save();
-  ctx.translate(x, y - bobbing - 2);
+  ctx.translate(x, y - bobbing - zLift - 2);
 
   // Weapon recoil kickback along fire vector
   const recoilDist = recoil * 7;
@@ -275,7 +314,8 @@ export function drawProceduralEnemy(
     shieldHp?: number;
     maxShieldHp?: number;
   },
-  globalTime: number
+  globalTime: number,
+  perspective3D: boolean = true
 ) {
   ctx.save();
   ctx.translate(e.x, e.y);
@@ -291,12 +331,24 @@ export function drawProceduralEnemy(
   const walkCycle = globalTime * 10;
   const moveAngle = Math.atan2(e.vy, e.vx);
 
-  // Shadow
+  // Soft 3D Ground Shadow (Brawl Stars Style)
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.beginPath();
-  ctx.ellipse(0, e.radius * 0.7, e.radius * 0.9, e.radius * 0.4, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (perspective3D) {
+    const shadowR = e.radius * 1.05;
+    const shadowGrad = ctx.createRadialGradient(0, e.radius * 0.55, 1, 0, e.radius * 0.55, shadowR);
+    shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+    shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.35)');
+    shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, e.radius * 0.55, shadowR, e.radius * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, e.radius * 0.7, e.radius * 0.9, e.radius * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 
   if (e.type === 'generator') {

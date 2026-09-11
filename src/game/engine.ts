@@ -400,16 +400,16 @@ export class GameEngine {
           y: pos.y,
           vx: 0,
           vy: 0,
-          radius: 42,
-          hp: 550,
-          maxHp: 550,
+          radius: 46,
+          hp: 1600,
+          maxHp: 1600,
           speed: 0,
           color: '#ffd700',
-          damage: 18,
+          damage: 22,
           fireCooldown: 1800,
           fireTimer: 1000 + idx * 500,
           isRanged: true,
-          range: 280,
+          range: 300,
           isRooted: true,
           rootTimer: 9999,
           isSapCovered: false,
@@ -418,8 +418,8 @@ export class GameEngine {
           markTimer: 0,
           rotation: 0,
           flashTimer: 0,
-          shieldHp: 250,
-          maxShieldHp: 250
+          shieldHp: 800,
+          maxShieldHp: 800
         });
       });
       this.addFloatingText('🎯 OBJETIVO: DESTRUYE LOS 3 CAÑONES MARCIANOS (EN DORADO EN EL MAPA)', this.playerPos.x, this.playerPos.y - 60, '#ffd700', 18, true);
@@ -2098,6 +2098,99 @@ export class GameEngine {
 
   // --- Victory / Defeat & Progression Conditions ---
 
+  private promoteNextLeader(): boolean {
+    // Find surviving squad ally
+    const survivorSquadIdx = this.squadMembers.findIndex((m, idx) => idx > 0 && m.isAlive && m.currentHp > 0);
+    if (survivorSquadIdx === -1) {
+      return false; // No survivors available
+    }
+
+    const fallenLeader = this.squadMembers[0];
+    fallenLeader.isAlive = false;
+    fallenLeader.currentHp = 0;
+
+    // Find the corresponding ally entity
+    const survivorAllyIdx = this.allies.findIndex(a => a.memberState.defId === this.squadMembers[survivorSquadIdx].defId);
+    let newPos = { x: this.playerPos.x, y: this.playerPos.y };
+    if (survivorAllyIdx !== -1) {
+      newPos = { x: this.allies[survivorAllyIdx].x, y: this.allies[survivorAllyIdx].y };
+      // Remove the promoted ally from the autonomous allies list
+      this.allies.splice(survivorAllyIdx, 1);
+    }
+
+    // Move the promoted ally to position 0 in squadMembers
+    const [promotedMember] = this.squadMembers.splice(survivorSquadIdx, 1);
+    // Put fallen leader at the end of the squad list as a fallen support
+    this.squadMembers.push(fallenLeader);
+    // Insert promoted member at the front as the new leader
+    this.squadMembers.unshift(promotedMember);
+
+    // Place the player at the promoted ally's position
+    this.playerPos.x = newPos.x;
+    this.playerPos.y = newPos.y;
+    this.playerPos.vx = 0;
+    this.playerPos.vy = 0;
+    this.playerInvulnTimer = 3.0; // 3 seconds invulnerability on succession
+    this.screenShake = 0.35;
+
+    // Add fallen leader as a fallen ally entity so squad structure stays consistent
+    const fallenDef = CHARACTERS.find(c => c.id === fallenLeader.defId);
+    if (fallenDef) {
+      this.allies.push({
+        charDef: fallenDef,
+        memberState: fallenLeader,
+        x: newPos.x + 35,
+        y: newPos.y + 35,
+        vx: 0,
+        vy: 0,
+        targetX: newPos.x + 35,
+        targetY: newPos.y + 35,
+        fireTimer: 0,
+        invulnTimer: 0,
+        walkCycle: 0,
+        recoil: 0,
+        aimAngle: 0
+      });
+    }
+
+    // Sound and visual effects
+    sound.playEmergencyRevive();
+    const promotedChar = CHARACTERS.find(c => c.id === promotedMember.defId);
+    const newLeaderName = promotedChar ? promotedChar.name.toUpperCase() : 'NUEVO LÍDER';
+
+    this.addFloatingText(`⭐ ¡${newLeaderName} ASUME EL LIDERAZGO! ⭐`, this.playerPos.x, this.playerPos.y - 70, '#5ce1e6', 22, true);
+    this.addFloatingText('⚡ ¡ESCUDO DE SUCESIÓN ACTIVO! ⚡', this.playerPos.x, this.playerPos.y - 45, '#ffd700', 16, true);
+
+    // Push away nearby enemies
+    this.enemies.forEach(e => {
+      const d = Math.hypot(e.x - this.playerPos.x, e.y - this.playerPos.y);
+      if (d < 220) {
+        const ang = Math.atan2(e.y - this.playerPos.y, e.x - this.playerPos.x);
+        e.x += Math.cos(ang) * 110;
+        e.y += Math.sin(ang) * 110;
+        e.isRooted = true;
+        e.rootTimer = 2.0;
+      }
+    });
+
+    // Golden & Cyan energy shockwave
+    for (let i = 0; i < 28; i++) {
+      const ang = (i * Math.PI * 2) / 28;
+      this.particles.push({
+        x: this.playerPos.x,
+        y: this.playerPos.y,
+        vx: Math.cos(ang) * 180,
+        vy: Math.sin(ang) * 180,
+        color: i % 2 === 0 ? '#5ce1e6' : '#ffd700',
+        radius: 3.5,
+        life: 0.7,
+        maxLife: 0.7
+      });
+    }
+
+    return true;
+  }
+
   private checkEndConditions() {
     // Player Defeat & Emergency Shield check
     if (this.squadMembers[0].currentHp <= 0) {
@@ -2139,6 +2232,11 @@ export class GameEngine {
         }
 
         this.addFloatingText('✨ ¡DESFIBRILADOR DE EMERGENCIA ACTIVADO! ✨', this.playerPos.x, this.playerPos.y - 65, '#ffd700', 22, true);
+        return;
+      }
+
+      // Check if any squad member survives to take the lead
+      if (this.promoteNextLeader()) {
         return;
       }
 
@@ -2237,9 +2335,11 @@ export class GameEngine {
   // --- Rendering Engine ---
 
   public render() {
+    this.combatSettings = getSavedCombatSettings();
     const ctx = this.ctx;
     const W = this.canvas.width;
     const H = this.canvas.height;
+    const is3D = this.combatSettings.perspective3D !== false;
 
     ctx.clearRect(0, 0, W, H);
     ctx.save();
@@ -2253,37 +2353,111 @@ export class GameEngine {
     // Camera Translation
     ctx.translate(W / 2 - this.camera.x, H / 2 - this.camera.y);
 
-    // Draw Terrain & Mountains (Mars Martian Look)
+    // 1. Draw Terrain & Mountains (Mars Martian Look)
     this.drawTerrain();
 
-    // Draw Health / Nanite Pickups on Ground
+    // 2. Draw Health / Nanite Pickups on Ground (Floating with 3D shadow)
     this.drawPickups();
 
-    // Draw Extraction Portal
+    // 3. Draw Extraction Portal
     this.drawExtractionPortal();
 
-    // Draw Structures
-    this.drawStructures();
+    // 4. Draw Floor Decals (Sap pools, EMP zones, titan trajectory path)
+    this.drawGroundDecals();
 
-    // Draw Cores / Titan / Objectives
-    this.drawObjectives();
+    // 5. Draw Tactical Aiming Warning Lines (Snipers & Generators on the floor)
+    this.drawEnemyAimGuides();
 
-    // Draw Enemies & Boss
-    this.drawEnemies();
+    // 6. Draw Brawl Stars Style Ground Aim Reticle (Under characters)
+    this.drawGroundAimReticle();
 
-    // Draw Allies
-    this.drawAllies();
+    // 7. STANDING ENTITIES LAYER
+    if (is3D) {
+      // Collect all standing entities for Y-Sorting (Painter's Depth Algorithm)
+      const renderList: { y: number; draw: () => void }[] = [];
 
-    // Draw Player
-    this.drawPlayer();
+      // Structures (crystal walls, holo shields, turrets)
+      for (const str of this.structures) {
+        if (str.type !== 'sap_pool' && str.type !== 'emp_zone') {
+          renderList.push({
+            y: str.y + str.radius * 0.45,
+            draw: () => this.drawSingleStructure(str)
+          });
+        }
+      }
 
-    // Draw Projectiles
+      // Objectives (Cores & Escort Titan)
+      for (const core of this.cores) {
+        renderList.push({
+          y: core.y + core.radius * 0.5,
+          draw: () => this.drawSingleCore(core)
+        });
+      }
+      if (this.escortTitan && this.escortTitan.hp > 0) {
+        renderList.push({
+          y: this.escortTitan.y + this.escortTitan.radius * 0.45,
+          draw: () => this.drawSingleTitan(this.escortTitan!)
+        });
+      }
+
+      // Enemies
+      for (const e of this.enemies) {
+        renderList.push({
+          y: e.y + e.radius * 0.5,
+          draw: () => {
+            drawProceduralEnemy(ctx, e, this.globalTime, true);
+          }
+        });
+      }
+
+      // Boss shield drones
+      if (this.bossState && this.bossState.shieldDrones) {
+        for (const d of this.bossState.shieldDrones) {
+          if (d.hp > 0) {
+            renderList.push({
+              y: d.y + 8,
+              draw: () => this.drawSingleDrone(d)
+            });
+          }
+        }
+      }
+
+      // Allies
+      for (const ally of this.allies) {
+        if (ally.memberState.isAlive) {
+          renderList.push({
+            y: ally.y + 12,
+            draw: () => this.drawSingleAlly(ally)
+          });
+        }
+      }
+
+      // Player
+      if (this.squadMembers[0].isAlive) {
+        renderList.push({
+          y: this.playerPos.y + 12,
+          draw: () => this.drawSinglePlayer()
+        });
+      }
+
+      // Depth sort: back-to-front by Y
+      renderList.sort((a, b) => a.y - b.y);
+
+      for (const item of renderList) {
+        item.draw();
+      }
+    } else {
+      // Classic flat 2D layers
+      this.drawStructures();
+      this.drawObjectives();
+      this.drawEnemies();
+      this.drawAllies();
+      this.drawPlayer();
+    }
+
+    // 8. Overhead Flying Objects Layer (Projectiles, Particles, Floating Text)
     this.drawProjectiles();
-
-    // Draw Particles
     this.drawParticles();
-
-    // Floating text render
     this.drawFloatingTexts();
 
     ctx.restore();
@@ -2291,13 +2465,28 @@ export class GameEngine {
 
   private drawPickups() {
     const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+
     this.healthPickups.forEach(p => {
       const pulse = 1 + Math.sin(this.globalTime * 6) * 0.16;
       const isBlinking = p.life < 5 && Math.floor(this.globalTime * 8) % 2 === 0;
       if (isBlinking) return;
 
+      const bobbing = is3D ? Math.sin(this.globalTime * 4 + p.x) * 4 : 0;
+      const yOffset = is3D ? -8 - bobbing : 0;
+
       ctx.save();
       ctx.translate(p.x, p.y);
+
+      // In 3D: Soft Drop Shadow on the floor
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(0, 10, 11, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.translate(0, yOffset);
 
       // Glow halo
       ctx.fillStyle = p.type === 'shield_cell' ? 'rgba(92, 225, 230, 0.25)' : 'rgba(46, 213, 115, 0.25)';
@@ -2312,7 +2501,7 @@ export class GameEngine {
       ctx.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Core box / cross icon
+      // Core box / cross icon (with 3D bevel)
       ctx.fillStyle = p.type === 'shield_cell' ? '#0984e3' : '#1b4332';
       ctx.fillRect(-6, -6, 12, 12);
       ctx.strokeStyle = '#ffffff';
@@ -2471,159 +2660,53 @@ export class GameEngine {
     ctx.restore();
   }
 
-  private drawStructures() {
+  private drawGroundDecals() {
     const ctx = this.ctx;
+
+    // Ground pools (Sap pools, EMP zones)
     this.structures.forEach(str => {
-      ctx.save();
       if (str.type === 'sap_pool') {
-        const pulse = 1 + Math.sin(this.globalTime * 3) * 0.06;
-        ctx.fillStyle = 'rgba(72, 219, 251, 0.2)';
+        ctx.save();
+        const pulse = 1 + Math.sin(this.globalTime * 3) * 0.08;
+        // Outer glowing seep
+        ctx.fillStyle = 'rgba(72, 219, 251, 0.16)';
         ctx.beginPath();
-        ctx.arc(str.x, str.y, str.radius * pulse, 0, Math.PI * 2);
+        ctx.ellipse(str.x, str.y, str.radius * 1.08 * pulse, str.radius * 0.58 * pulse, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        // Inner concentrated sap
+        ctx.fillStyle = 'rgba(0, 184, 212, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y, str.radius * 0.85, str.radius * 0.44, 0, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.strokeStyle = '#48dbfb';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+      } else if (str.type === 'emp_zone') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(156, 136, 255, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y, str.radius, str.radius * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#9c88ff';
         ctx.lineWidth = 2;
-        ctx.stroke();
-      } else if (str.type === 'crystal_wall') {
-        ctx.fillStyle = 'rgba(255, 71, 87, 0.6)';
-        ctx.beginPath();
-        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      } else if (str.type === 'holo_shield') {
-        ctx.fillStyle = 'rgba(92, 225, 230, 0.4)';
-        ctx.beginPath();
-        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#5ce1e6';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      } else if (str.type === 'turret') {
-        ctx.fillStyle = '#5ce1e6';
-        ctx.beginPath();
-        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-  }
-
-  private drawObjectives() {
-    const ctx = this.ctx;
-
-    // Cores
-    this.cores.forEach(core => {
-      ctx.save();
-      ctx.translate(core.x, core.y);
-
-      if (core.isDefended) {
-        // Completed core (Protected)
-        ctx.fillStyle = '#2ed573';
-        ctx.beginPath();
-        ctx.arc(0, 0, core.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.stroke();
-
-        ctx.font = "bold 12px 'Space Grotesk', sans-serif";
-        ctx.fillStyle = '#2ed573';
-        ctx.textAlign = 'center';
-        ctx.fillText('✓ PROTEGIDO', 0, -core.radius - 10);
-      } else if (core.isActive) {
-        // Currently selected GOLDEN Core being defended
-        const pulse = 1 + Math.sin(this.globalTime * 4) * 0.08;
-        
-        // Golden outer protective aura
-        const goldAura = ctx.createRadialGradient(0, 0, core.radius * 0.5, 0, 0, core.radius * 1.6);
-        goldAura.addColorStop(0, 'rgba(255, 215, 0, 0.45)');
-        goldAura.addColorStop(0.7, 'rgba(255, 174, 25, 0.2)');
-        goldAura.addColorStop(1, 'rgba(255, 215, 0, 0)');
-        ctx.fillStyle = goldAura;
-        ctx.beginPath();
-        ctx.arc(0, 0, core.radius * 1.6 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Golden Core Body
-        const goldBody = ctx.createRadialGradient(0, -core.radius * 0.3, 2, 0, 0, core.radius);
-        goldBody.addColorStop(0, '#fff9c4');
-        goldBody.addColorStop(0.4, '#ffd700');
-        goldBody.addColorStop(1, '#d48806');
-        ctx.fillStyle = goldBody;
-        ctx.beginPath();
-        ctx.arc(0, 0, core.radius * pulse, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Shiny Golden Borders & Ring
-        ctx.strokeStyle = '#fffdf0';
-        ctx.lineWidth = 3.5;
-        ctx.stroke();
-
-        ctx.strokeStyle = '#ffd700';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, core.radius * 1.25, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Health bar
-        const barW = 74;
-        ctx.fillStyle = 'rgba(10, 6, 4, 0.8)';
-        ctx.fillRect(-barW / 2, -core.radius - 20, barW, 6);
-        ctx.fillStyle = core.hp / core.maxHp > 0.4 ? '#ffd700' : '#ff4757';
-        ctx.fillRect(-barW / 2, -core.radius - 20, barW * (core.hp / core.maxHp), 6);
-
-        // Core status labels
-        ctx.font = "bold 13px 'Space Grotesk', sans-serif";
-        ctx.fillStyle = '#ffd700';
-        ctx.textAlign = 'center';
-        
-        if (this.corePrepTimer > 0) {
-          ctx.fillText(`★ NÚCLEO DORADO: ${core.name} ★`, 0, -core.radius - 38);
-          ctx.font = "bold 12px 'Space Grotesk', sans-serif";
-          ctx.fillStyle = '#ffbe76';
-          ctx.fillText(`⏳ ¡ASALTO EN ${Math.ceil(this.corePrepTimer)}s! (PREPÁRATE)`, 0, -core.radius - 26);
-        } else {
-          ctx.fillText(`★ NÚCLEO DORADO: OLEADA ${this.currentWave}/${this.maxWaves} ★`, 0, -core.radius - 28);
-        }
-      } else {
-        // Available core to pick
-        ctx.fillStyle = '#7a3e1d';
-        ctx.beginPath();
-        ctx.arc(0, 0, core.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#ff9d42';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
+        ctx.setLineDash([8, 6]);
         ctx.stroke();
         ctx.setLineDash([]);
-
-        ctx.font = "bold 12px 'Space Grotesk', sans-serif";
-        ctx.fillStyle = '#ffb454';
-        ctx.textAlign = 'center';
-        ctx.fillText(core.name, 0, -core.radius - 18);
-        ctx.font = "11px 'JetBrains Mono', monospace";
-        ctx.fillStyle = '#e0a17a';
-        ctx.fillText('[DISPONIBLE PARA DEFENDER]', 0, -core.radius - 5);
+        ctx.restore();
       }
-
-      ctx.restore();
     });
 
-    // Escort Titan (Ancestral Biological Behemoth in Emerald Green)
+    // Escort Titan Waypoints Path & Healing Ring
     if (this.escortTitan && this.escortTitan.hp > 0) {
       const titan = this.escortTitan;
-      const time = this.globalTime;
-      const pulse = Math.sin(time * 3) * 0.15 + 1;
+      const pulse = Math.sin(this.globalTime * 3) * 0.15 + 1;
 
-      // 1. Draw Green Waypoint Path Trajectory
       if (titan.waypoints && titan.waypoints.length > 0) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(46, 213, 115, 0.4)';
+        ctx.strokeStyle = 'rgba(46, 213, 115, 0.45)';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
@@ -2633,12 +2716,12 @@ export class GameEngine {
         }
         ctx.stroke();
         ctx.setLineDash([]);
-        
-        // Draw destination extraction beacon marker
+
+        // Extraction beacon marker
         const finalWp = titan.waypoints[titan.waypoints.length - 1];
-        ctx.fillStyle = 'rgba(46, 213, 115, 0.3)';
+        ctx.fillStyle = 'rgba(46, 213, 115, 0.25)';
         ctx.beginPath();
-        ctx.arc(finalWp.x, finalWp.y, 22 * pulse, 0, Math.PI * 2);
+        ctx.ellipse(finalWp.x, finalWp.y, 24 * pulse, 12 * pulse, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#2ed573';
         ctx.lineWidth = 2;
@@ -2646,9 +2729,8 @@ export class GameEngine {
         ctx.restore();
       }
 
-      // 1.5. Draw Expanding Healing Shockwave Wave if recently triggered
       if (titan.healPulseAnim > 0) {
-        const waveProgress = 1 - (titan.healPulseAnim / 1.2);
+        const waveProgress = 1 - titan.healPulseAnim / 1.2;
         const waveRadius = titan.radius + waveProgress * 280;
         const waveAlpha = Math.max(0, 1 - waveProgress);
 
@@ -2656,126 +2738,21 @@ export class GameEngine {
         ctx.strokeStyle = `rgba(85, 239, 196, ${waveAlpha * 0.9})`;
         ctx.lineWidth = 4 * waveAlpha + 1;
         ctx.beginPath();
-        ctx.arc(titan.x, titan.y, waveRadius, 0, Math.PI * 2);
+        ctx.ellipse(titan.x, titan.y, waveRadius, waveRadius * 0.65, 0, 0, Math.PI * 2);
         ctx.stroke();
-
-        ctx.fillStyle = `rgba(46, 213, 115, ${waveAlpha * 0.12})`;
-        ctx.beginPath();
-        ctx.arc(titan.x, titan.y, waveRadius, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
       }
-
-      ctx.save();
-      ctx.translate(titan.x, titan.y);
-
-      // 2. Pulsing Emerald Green Ground Radar Halo
-      ctx.fillStyle = 'rgba(46, 213, 115, 0.18)';
-      ctx.beginPath();
-      ctx.arc(0, 0, (titan.radius + 16) * pulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(46, 213, 115, 0.6)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, (titan.radius + 8) * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // 2.5. Healing Charge Energy Ring Indicator (Outer progress arc)
-      const chargeRatio = 1 - (titan.healTimer / titan.healCooldown);
-      ctx.strokeStyle = '#55efc4';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, titan.radius + 12, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
-      ctx.stroke();
-
-      // 3. Four Heavy Stabilizer Legs / Hydraulic Pistons
-      for (let leg = 0; leg < 4; leg++) {
-        const legAngle = (leg * Math.PI) / 2 + Math.PI / 4;
-        const legBob = Math.sin(time * 6 + leg) * 3;
-        const lx = Math.cos(legAngle) * (titan.radius * 0.95);
-        const ly = Math.sin(legAngle) * (titan.radius * 0.95) + legBob;
-
-        ctx.fillStyle = '#142b1f';
-        ctx.beginPath();
-        ctx.arc(lx, ly, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#2ed573';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // 4. Heavy Armored Hull (Dark Emerald & Martian Rust)
-      ctx.fillStyle = '#1b4332';
-      ctx.beginPath();
-      ctx.arc(0, 0, titan.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#2ed573';
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      // Inner Armor Plates
-      ctx.fillStyle = '#2d6a4f';
-      ctx.beginPath();
-      ctx.arc(0, 0, titan.radius * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#55efc4';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // 5. Central Glowing Ancestral Relic Energy Core
-      const relicGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, titan.radius * 0.45);
-      relicGrad.addColorStop(0, '#ffffff');
-      relicGrad.addColorStop(0.3, '#55efc4');
-      relicGrad.addColorStop(0.7, '#2ed573');
-      relicGrad.addColorStop(1, '#081c15');
-      ctx.fillStyle = relicGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, titan.radius * 0.45 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // 6. Overhead Emerald Green Objective Badge & Health Bar
-      const barW = 90;
-      const barY = -titan.radius - 22;
-      const hpRatio = Math.max(0, Math.min(1, titan.hp / titan.maxHp));
-
-      // Health bar background
-      ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
-      ctx.fillRect(-barW / 2, barY, barW, 7);
-      // Health bar fill (Emerald green or danger red)
-      ctx.fillStyle = hpRatio > 0.35 ? '#2ed573' : '#ff4757';
-      ctx.fillRect(-barW / 2, barY, barW * hpRatio, 7);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(-barW / 2, barY, barW, 7);
-
-      // Objective Label: "🛡️ TITÁN ANCESTRAL (💚 Xs)"
-      ctx.font = "bold 11px 'Space Grotesk', sans-serif";
-      ctx.fillStyle = '#2ed573';
-      ctx.textAlign = 'center';
-      ctx.shadowColor = '#000000';
-      ctx.shadowBlur = 4;
-      const healSec = Math.ceil(titan.healTimer);
-      ctx.fillText(`🛡️ TITÁN ANCESTRAL (💚 REGEN EN ${healSec}s)`, 0, barY - 8);
-      ctx.shadowBlur = 0;
-
-      ctx.restore();
     }
   }
 
-  private drawEnemies() {
+  private drawEnemyAimGuides() {
     const ctx = this.ctx;
-
-    // 1. Draw Tactical Aiming Warning Lines (Snipers & Artillery)
     this.enemies.forEach(e => {
       if (e.type === 'sniper' && e.fireTimer < 700) {
         ctx.save();
         const laserPulse = (700 - e.fireTimer) / 700;
-        ctx.strokeStyle = `rgba(255, 45, 85, ${0.2 + laserPulse * 0.6})`;
-        ctx.lineWidth = 1 + laserPulse * 1.5;
+        ctx.strokeStyle = `rgba(255, 45, 85, ${0.25 + laserPulse * 0.65})`;
+        ctx.lineWidth = 1.2 + laserPulse * 1.8;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
@@ -2786,8 +2763,8 @@ export class GameEngine {
       } else if (e.type === 'generator' && e.fireTimer < 600) {
         ctx.save();
         const artPulse = (600 - e.fireTimer) / 600;
-        ctx.strokeStyle = `rgba(255, 215, 0, ${0.2 + artPulse * 0.6})`;
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.25 + artPulse * 0.65})`;
+        ctx.lineWidth = 2.2;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
@@ -2797,61 +2774,560 @@ export class GameEngine {
         ctx.restore();
       }
     });
+  }
 
-    this.enemies.forEach(e => {
-      drawProceduralEnemy(ctx, e, this.globalTime);
-    });
+  // Authentic Brawl Stars Ground Aiming Projector Decal
+  private drawGroundAimReticle() {
+    if (!this.aimInput.active && !this.isMouseDown) return;
 
-    if (this.bossState) {
-      this.bossState.shieldDrones.forEach(d => {
-        ctx.save();
-        ctx.fillStyle = '#5ce1e6';
+    let aimAngle = 0;
+    if (this.aimInput.active) {
+      aimAngle = Math.atan2(this.aimInput.y, this.aimInput.x);
+    } else {
+      const screenX = this.playerPos.x - this.camera.x + this.canvas.width / 2;
+      const screenY = this.playerPos.y - this.camera.y + this.canvas.height / 2;
+      aimAngle = Math.atan2(this.mousePos.y - screenY, this.mousePos.x - screenX);
+    }
+
+    const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+    const startX = this.playerPos.x;
+    const startY = this.playerPos.y + (is3D ? 10 : 0);
+    const range = 160;
+
+    ctx.save();
+    ctx.translate(startX, startY);
+    ctx.rotate(aimAngle);
+
+    // Brawl Stars style aim corridor
+    const corridorLength = range;
+    const startWidth = 14;
+    const endWidth = 24;
+
+    // Glowing ground projector fill
+    const grad = ctx.createLinearGradient(0, 0, corridorLength, 0);
+    grad.addColorStop(0, 'rgba(255, 170, 70, 0.42)');
+    grad.addColorStop(0.7, 'rgba(255, 120, 50, 0.22)');
+    grad.addColorStop(1, 'rgba(255, 60, 60, 0.05)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(10, -startWidth / 2);
+    ctx.lineTo(corridorLength, -endWidth / 2);
+    ctx.arc(corridorLength, 0, endWidth / 2, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(10, startWidth / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Projected boundary outline
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Animated forward traveling chevrons along aim path (Iconic Brawl Stars visual!)
+    const chevronCycle = (this.globalTime * 140) % 36;
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (let dist = 28 + chevronCycle; dist < corridorLength - 15; dist += 36) {
+      const alpha = Math.max(0, 1 - dist / corridorLength);
+      ctx.strokeStyle = `rgba(255, 245, 185, ${alpha * 0.95})`;
+      const w = 4 + (dist / corridorLength) * 5;
+      ctx.beginPath();
+      ctx.moveTo(dist - 5, -w);
+      ctx.lineTo(dist + 2, 0);
+      ctx.lineTo(dist - 5, w);
+      ctx.stroke();
+    }
+
+    // End crosshair / impact reticle
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(corridorLength, 0, 9, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private drawStructures() {
+    this.structures.forEach(str => this.drawSingleStructure(str));
+  }
+
+  private drawSingleStructure(str: PlacedStructure) {
+    const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+
+    ctx.save();
+    if (str.type === 'crystal_wall') {
+      if (is3D) {
+        // Ground drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
         ctx.beginPath();
-        ctx.arc(d.x, d.y, 10, 0, Math.PI * 2);
+        ctx.ellipse(str.x + 3, str.y + str.radius * 0.45, str.radius * 1.15, str.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3D Faceted Crystal Spire Cluster (Brawl Stars Style)
+        // Central Tall Spire
+        this.drawCrystalSpire(ctx, str.x, str.y + 4, str.radius * 0.8, str.radius * 1.6, '#ff4757', '#8b0e22');
+        // Left Spire
+        this.drawCrystalSpire(ctx, str.x - str.radius * 0.45, str.y + 2, str.radius * 0.55, str.radius * 1.15, '#ff6b81', '#740a1b');
+        // Right Spire
+        this.drawCrystalSpire(ctx, str.x + str.radius * 0.45, str.y + 3, str.radius * 0.6, str.radius * 1.3, '#ff4757', '#5f0816');
+      } else {
+        ctx.fillStyle = 'rgba(255, 71, 87, 0.6)';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    } else if (str.type === 'holo_shield') {
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + str.radius * 0.4, str.radius * 1.05, str.radius * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const shieldGrad = ctx.createRadialGradient(str.x, str.y - 6, 2, str.x, str.y, str.radius);
+      shieldGrad.addColorStop(0, 'rgba(92, 225, 230, 0.2)');
+      shieldGrad.addColorStop(0.8, 'rgba(92, 225, 230, 0.45)');
+      shieldGrad.addColorStop(1, 'rgba(255, 255, 255, 0.85)');
+      ctx.fillStyle = shieldGrad;
+      ctx.beginPath();
+      ctx.arc(str.x, str.y - 4, str.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#5ce1e6';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    } else if (str.type === 'turret') {
+      if (is3D) {
+        // Base plate shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + str.radius * 0.4, str.radius * 1.1, str.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3D Metallic Base Bevel
+        ctx.fillStyle = '#1c1f26';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 4, str.radius, str.radius * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#5ce1e6';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Elevated Gun Turret Pod
+        const podY = str.y - 8;
+        ctx.fillStyle = '#2f3542';
+        ctx.beginPath();
+        ctx.arc(str.x, podY, str.radius * 0.65, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 1.5;
         ctx.stroke();
-        ctx.restore();
+
+        // Cyan central core light
+        ctx.fillStyle = '#5ce1e6';
+        ctx.beginPath();
+        ctx.arc(str.x, podY, str.radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dual barrels
+        ctx.fillStyle = '#1e272e';
+        ctx.fillRect(str.x - 3, podY - str.radius * 0.9, 6, str.radius * 0.75);
+      } else {
+        ctx.fillStyle = '#5ce1e6';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawCrystalSpire(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    litColor: string,
+    shadowColor: string
+  ) {
+    ctx.save();
+    // Shadow Facet (Right side)
+    ctx.fillStyle = shadowColor;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h);
+    ctx.lineTo(cx + w, cy);
+    ctx.lineTo(cx, cy + 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lit Facet (Left side facing sunlight)
+    ctx.fillStyle = litColor;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - h);
+    ctx.lineTo(cx - w, cy);
+    ctx.lineTo(cx, cy + 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Specular Razor Rim along top peak
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.45, cy - h * 0.45);
+    ctx.lineTo(cx, cy - h);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawObjectives() {
+    this.cores.forEach(core => this.drawSingleCore(core));
+    if (this.escortTitan && this.escortTitan.hp > 0) {
+      this.drawSingleTitan(this.escortTitan);
+    }
+  }
+
+  private drawSingleCore(core: { id: string; name: string; x: number; y: number; radius: number; hp: number; maxHp: number; isDefended: boolean; isActive: boolean }) {
+    const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+
+    ctx.save();
+    ctx.translate(core.x, core.y);
+
+    if (core.isDefended) {
+      // Completed protected core
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, core.radius * 0.45, core.radius * 1.1, core.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#2ed573';
+      ctx.beginPath();
+      ctx.arc(0, is3D ? -8 : 0, core.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = "bold 12px 'Space Grotesk', sans-serif";
+      ctx.fillStyle = '#2ed573';
+      ctx.textAlign = 'center';
+      ctx.fillText('✓ PROTEGIDO', 0, -core.radius - (is3D ? 18 : 10));
+    } else if (core.isActive) {
+      const pulse = 1 + Math.sin(this.globalTime * 4) * 0.08;
+      const bobbing = is3D ? Math.sin(this.globalTime * 3) * 4 : 0;
+      const coreY = is3D ? -16 - bobbing : 0;
+
+      // 3D Metallic Base Pedestal on the ground
+      if (is3D) {
+        // Ground drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(0, core.radius * 0.45, core.radius * 1.25, core.radius * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pedestal Ring
+        ctx.fillStyle = '#24130a';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, core.radius * 1.15, core.radius * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Shadow of floating core on pedestal
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, core.radius * 0.65, core.radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Golden outer protective aura
+      const goldAura = ctx.createRadialGradient(0, coreY, core.radius * 0.5, 0, coreY, core.radius * 1.6);
+      goldAura.addColorStop(0, 'rgba(255, 215, 0, 0.45)');
+      goldAura.addColorStop(0.7, 'rgba(255, 174, 25, 0.2)');
+      goldAura.addColorStop(1, 'rgba(255, 215, 0, 0)');
+      ctx.fillStyle = goldAura;
+      ctx.beginPath();
+      ctx.arc(0, coreY, core.radius * 1.6 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3D Spherical Golden Core Body
+      const goldBody = ctx.createRadialGradient(-core.radius * 0.25, coreY - core.radius * 0.3, 2, 0, coreY, core.radius);
+      goldBody.addColorStop(0, '#fffdf0');
+      goldBody.addColorStop(0.3, '#ffd700');
+      goldBody.addColorStop(0.8, '#d48806');
+      goldBody.addColorStop(1, '#5c3800');
+      ctx.fillStyle = goldBody;
+      ctx.beginPath();
+      ctx.arc(0, coreY, core.radius * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Shiny Borders & Orbiting Ring
+      ctx.strokeStyle = '#fffdf0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, coreY, core.radius * 1.25, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Health bar
+      const barW = 74;
+      const barY = coreY - core.radius - 20;
+      ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
+      ctx.fillRect(-barW / 2, barY, barW, 6);
+      ctx.fillStyle = core.hp / core.maxHp > 0.4 ? '#ffd700' : '#ff4757';
+      ctx.fillRect(-barW / 2, barY, barW * (core.hp / core.maxHp), 6);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-barW / 2, barY, barW, 6);
+
+      // Core status labels
+      ctx.font = "bold 13px 'Space Grotesk', sans-serif";
+      ctx.fillStyle = '#ffd700';
+      ctx.textAlign = 'center';
+      
+      if (this.corePrepTimer > 0) {
+        ctx.fillText(`★ NÚCLEO DORADO: ${core.name} ★`, 0, barY - 18);
+        ctx.font = "bold 12px 'Space Grotesk', sans-serif";
+        ctx.fillStyle = '#ffbe76';
+        ctx.fillText(`⏳ ¡ASALTO EN ${Math.ceil(this.corePrepTimer)}s! (PREPÁRATE)`, 0, barY - 6);
+      } else {
+        ctx.fillText(`★ NÚCLEO DORADO: OLEADA ${this.currentWave}/${this.maxWaves} ★`, 0, barY - 8);
+      }
+    } else {
+      // Inactive selectable core
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(0, core.radius * 0.45, core.radius * 1.1, core.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#7a3e1d';
+      ctx.beginPath();
+      ctx.arc(0, is3D ? -6 : 0, core.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ff9d42';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = "bold 12px 'Space Grotesk', sans-serif";
+      ctx.fillStyle = '#ffb454';
+      ctx.textAlign = 'center';
+      ctx.fillText(core.name, 0, -core.radius - (is3D ? 20 : 18));
+      ctx.font = "11px 'JetBrains Mono', monospace";
+      ctx.fillStyle = '#e0a17a';
+      ctx.fillText('[DISPONIBLE PARA DEFENDER]', 0, -core.radius - (is3D ? 8 : 5));
+    }
+
+    ctx.restore();
+  }
+
+  private drawSingleTitan(titan: any) {
+    const ctx = this.ctx;
+    const time = this.globalTime;
+    const pulse = Math.sin(time * 3) * 0.15 + 1;
+    const is3D = this.combatSettings.perspective3D !== false;
+
+    ctx.save();
+    ctx.translate(titan.x, titan.y);
+
+    // 1. Soft Dynamic Ground Shadow
+    if (is3D) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.beginPath();
+      ctx.ellipse(0, titan.radius * 0.5, titan.radius * 1.3, titan.radius * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 2. Pulsing Emerald Green Ground Radar Halo
+    ctx.fillStyle = 'rgba(46, 213, 115, 0.18)';
+    ctx.beginPath();
+    ctx.arc(0, 0, (titan.radius + 16) * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(46, 213, 115, 0.6)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, (titan.radius + 8) * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Healing Charge Energy Ring Indicator
+    const chargeRatio = 1 - (titan.healTimer / titan.healCooldown);
+    ctx.strokeStyle = '#55efc4';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, titan.radius + 12, -Math.PI / 2, -Math.PI / 2 + chargeRatio * Math.PI * 2);
+    ctx.stroke();
+
+    // 3. Four Heavy Grounded Stabilizer Legs
+    for (let leg = 0; leg < 4; leg++) {
+      const legAngle = (leg * Math.PI) / 2 + Math.PI / 4;
+      const legBob = Math.sin(time * 6 + leg) * 3;
+      const lx = Math.cos(legAngle) * (titan.radius * 0.95);
+      const ly = Math.sin(legAngle) * (titan.radius * 0.95) + legBob;
+
+      ctx.fillStyle = '#142b1f';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#2ed573';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 4. Volumetric Armored Hull
+    const zLift = is3D ? -8 : 0;
+    ctx.translate(0, zLift);
+
+    ctx.fillStyle = '#1b4332';
+    ctx.beginPath();
+    ctx.arc(0, 0, titan.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2ed573';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Inner Armor Plates
+    ctx.fillStyle = '#2d6a4f';
+    ctx.beginPath();
+    ctx.arc(0, 0, titan.radius * 0.75, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#55efc4';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 5. Central Glowing Ancestral Relic Energy Core
+    const relicGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, titan.radius * 0.45);
+    relicGrad.addColorStop(0, '#ffffff');
+    relicGrad.addColorStop(0.3, '#55efc4');
+    relicGrad.addColorStop(0.7, '#2ed573');
+    relicGrad.addColorStop(1, '#081c15');
+    ctx.fillStyle = relicGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, titan.radius * 0.45 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 6. Overhead Emerald Objective Badge & Health Bar
+    const barW = 90;
+    const barY = -titan.radius - 22;
+    const hpRatio = Math.max(0, Math.min(1, titan.hp / titan.maxHp));
+
+    ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
+    ctx.fillRect(-barW / 2, barY, barW, 7);
+    ctx.fillStyle = hpRatio > 0.35 ? '#2ed573' : '#ff4757';
+    ctx.fillRect(-barW / 2, barY, barW * hpRatio, 7);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-barW / 2, barY, barW, 7);
+
+    ctx.font = "bold 11px 'Space Grotesk', sans-serif";
+    ctx.fillStyle = '#2ed573';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 4;
+    const healSec = Math.ceil(titan.healTimer);
+    ctx.fillText(`🛡️ TITÁN ANCESTRAL (💚 REGEN EN ${healSec}s)`, 0, barY - 8);
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  private drawSingleDrone(d: { x: number; y: number; angle: number; hp: number }) {
+    const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+
+    ctx.save();
+    // Drop shadow
+    if (is3D) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y + 12, 10, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const droneY = is3D ? d.y - 10 : d.y;
+    ctx.fillStyle = '#5ce1e6';
+    ctx.beginPath();
+    ctx.arc(d.x, droneY, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawEnemies() {
+    const ctx = this.ctx;
+    this.enemies.forEach(e => {
+      drawProceduralEnemy(ctx, e, this.globalTime, this.combatSettings.perspective3D !== false);
+    });
+
+    if (this.bossState) {
+      this.bossState.shieldDrones.forEach(d => {
+        if (d.hp > 0) this.drawSingleDrone(d);
       });
     }
   }
 
   private drawAllies() {
-    const ctx = this.ctx;
     this.allies.forEach(ally => {
-      if (!ally.memberState.isAlive) return;
-      
-      const speed = Math.hypot(ally.vx, ally.vy);
-      const isMoving = speed > 5 || Math.hypot(ally.targetX - ally.x, ally.targetY - ally.y) > 15;
+      if (ally.memberState.isAlive) this.drawSingleAlly(ally);
+    });
+  }
 
-      drawProceduralCharacter({
-        ctx,
-        x: ally.x,
-        y: ally.y,
-        charDef: ally.charDef,
-        walkCycle: ally.walkCycle,
-        isMoving,
-        aimAngle: ally.aimAngle || 0,
-        recoil: ally.recoil || 0,
-        isInvulnerable: ally.invulnTimer > 0,
-        isLeader: false,
-        currentHp: ally.memberState.currentHp,
-        maxHp: ally.memberState.maxHp,
-        globalTime: this.globalTime,
-        showHealthBar: true
-      });
+  private drawSingleAlly(ally: any) {
+    const ctx = this.ctx;
+    const speed = Math.hypot(ally.vx, ally.vy);
+    const isMoving = speed > 5 || Math.hypot(ally.targetX - ally.x, ally.targetY - ally.y) > 15;
+
+    drawProceduralCharacter({
+      ctx,
+      x: ally.x,
+      y: ally.y,
+      charDef: ally.charDef,
+      walkCycle: ally.walkCycle,
+      isMoving,
+      aimAngle: ally.aimAngle || 0,
+      recoil: ally.recoil || 0,
+      isInvulnerable: ally.invulnTimer > 0,
+      isLeader: false,
+      currentHp: ally.memberState.currentHp,
+      maxHp: ally.memberState.maxHp,
+      globalTime: this.globalTime,
+      showHealthBar: true,
+      perspective3D: this.combatSettings.perspective3D !== false
     });
   }
 
   private drawPlayer() {
+    if (this.squadMembers[0].isAlive) {
+      this.drawSinglePlayer();
+    }
+  }
+
+  private drawSinglePlayer() {
     const ctx = this.ctx;
     const leaderDef = CHARACTERS.find(c => c.id === this.squadMembers[0].defId)!;
     const member = this.squadMembers[0];
-
     const isMoving = Math.hypot(this.moveInput.x, this.moveInput.y) > 0.05;
 
-    // Draw procedural player with animated feet, body bobbing, recoil, and weapons
     drawProceduralCharacter({
       ctx,
       x: this.playerPos.x,
@@ -2866,48 +3342,48 @@ export class GameEngine {
       currentHp: member.currentHp,
       maxHp: member.maxHp,
       globalTime: this.globalTime,
-      showHealthBar: true
+      showHealthBar: true,
+      perspective3D: this.combatSettings.perspective3D !== false
     });
-
-    // Aim Line
-    if (this.aimInput.active || this.isMouseDown) {
-      let aimAngle = 0;
-      if (this.aimInput.active) {
-        aimAngle = Math.atan2(this.aimInput.y, this.aimInput.x);
-      } else {
-        const screenX = this.playerPos.x - this.camera.x + this.canvas.width / 2;
-        const screenY = this.playerPos.y - this.camera.y + this.canvas.height / 2;
-        aimAngle = Math.atan2(this.mousePos.y - screenY, this.mousePos.x - screenX);
-      }
-
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(this.playerPos.x, this.playerPos.y);
-      ctx.lineTo(this.playerPos.x + Math.cos(aimAngle) * 120, this.playerPos.y + Math.sin(aimAngle) * 120);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
   }
 
   private drawProjectiles() {
     const ctx = this.ctx;
+    const is3D = this.combatSettings.perspective3D !== false;
+
     this.projectiles.forEach(p => {
       ctx.save();
+
+      // In 3D: Cast drop shadow on ground plane
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 10, p.radius * 1.15, p.radius * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Elevated projectile flying in the air
+      const renderY = is3D ? p.y - 8 : p.y;
+
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.arc(p.x, renderY, p.radius, 0, Math.PI * 2);
       ctx.fill();
 
+      // Energy tracer tail
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.radius;
+      ctx.lineWidth = p.radius * 1.2;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+      ctx.moveTo(p.x, renderY);
+      ctx.lineTo(p.x - p.vx * 0.045, renderY - p.vy * 0.045);
       ctx.stroke();
+
+      // Glowing bright core
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.x, renderY, p.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
 
       ctx.restore();
     });
