@@ -319,7 +319,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             return (
               <div
-                key={member.defId}
+                key={`${member.defId}-${idx}`}
                 className="flex items-center gap-1.5 sm:gap-2 bg-[#180d07]/90 border border-[#381f12] p-1.5 px-2 rounded-xl shadow-md backdrop-blur-sm"
               >
                 <div

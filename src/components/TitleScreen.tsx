@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Shield, BookOpen, Wrench, Volume2, VolumeX, Sparkles, Zap, Crosshair, Maximize } from 'lucide-react';
 import { sound } from '../game/audio';
-import titleBgImage from '../assets/images/planet_title_bg_1787708757423.jpg';
+import titleBgImage from '../assets/images/planet_title_bg_1789086484015.jpg';
 
 interface TitleScreenProps {
   onStartCampaign: () => void;
@@ -55,7 +55,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       <img
         src={titleBgImage}
         alt="Planeta Aethelgard"
-        className="absolute inset-0 w-full h-full object-cover object-left-center opacity-95 z-0 pointer-events-none"
+        className="absolute inset-0 w-full h-full object-cover object-left-center opacity-100 z-0 pointer-events-none"
         referrerPolicy="no-referrer"
       />
 

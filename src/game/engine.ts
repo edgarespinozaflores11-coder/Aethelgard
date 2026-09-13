@@ -2105,11 +2105,7 @@ export class GameEngine {
       return false; // No survivors available
     }
 
-    const fallenLeader = this.squadMembers[0];
-    fallenLeader.isAlive = false;
-    fallenLeader.currentHp = 0;
-
-    // Find the corresponding ally entity
+    // Find the corresponding ally entity before modifying arrays
     const survivorAllyIdx = this.allies.findIndex(a => a.memberState.defId === this.squadMembers[survivorSquadIdx].defId);
     let newPos = { x: this.playerPos.x, y: this.playerPos.y };
     if (survivorAllyIdx !== -1) {
@@ -2118,12 +2114,19 @@ export class GameEngine {
       this.allies.splice(survivorAllyIdx, 1);
     }
 
-    // Move the promoted ally to position 0 in squadMembers
-    const [promotedMember] = this.squadMembers.splice(survivorSquadIdx, 1);
-    // Put fallen leader at the end of the squad list as a fallen support
-    this.squadMembers.push(fallenLeader);
+    // Remove the fallen leader from index 0
+    const [fallenLeader] = this.squadMembers.splice(0, 1);
+    fallenLeader.isAlive = false;
+    fallenLeader.currentHp = 0;
+
+    // Find the survivor in the remaining squad members (index shifted by -1)
+    const adjustedSurvivorIdx = survivorSquadIdx - 1;
+    const [promotedMember] = this.squadMembers.splice(adjustedSurvivorIdx, 1);
+
     // Insert promoted member at the front as the new leader
     this.squadMembers.unshift(promotedMember);
+    // Put fallen leader at the end of the squad list as a fallen support
+    this.squadMembers.push(fallenLeader);
 
     // Place the player at the promoted ally's position
     this.playerPos.x = newPos.x;
