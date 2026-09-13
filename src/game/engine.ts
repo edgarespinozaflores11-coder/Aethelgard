@@ -4,6 +4,7 @@ import { checkSynergyInteraction } from './synergies';
 import { sound } from './audio';
 import { drawProceduralCharacter, drawProceduralEnemy } from './characterRenderer';
 import { getSavedCombatSettings, saveCombatSettings } from './combatSettings';
+import portalSpriteUrl from '../assets/images/portal_vortex.png';
 
 export interface Projectile {
   id: string;
@@ -241,6 +242,7 @@ export class GameEngine {
   private animationFrameId: number | null = null;
   private lastTimestamp: number = 0;
   public onStateChange?: () => void;
+  private portalImg: HTMLImageElement | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -252,6 +254,11 @@ export class GameEngine {
     this.ctx = canvas.getContext('2d')!;
     this.mission = mission;
     this.upgrades = upgrades;
+
+    if (typeof window !== 'undefined') {
+      this.portalImg = new Image();
+      this.portalImg.src = portalSpriteUrl;
+    }
 
     this.squadMembers = squadDefs.map(def => ({
       defId: def.id,
@@ -329,7 +336,7 @@ export class GameEngine {
     this.extractionPortal = {
       x: W / 2,
       y: H / 2,
-      radius: 45,
+      radius: 55,
       isOpen: false,
       chargeTimer: 0,
       pulseAngle: 0
@@ -771,7 +778,7 @@ export class GameEngine {
       mvY /= len;
       this.playerPos.x += mvX * speed * dt;
       this.playerPos.y += mvY * speed * dt;
-      this.playerWalkCycle += dt * 13;
+      this.playerWalkCycle += dt * 6;
 
       // Subtle footstep dust particles
       if (Math.random() < 0.14) {
@@ -849,7 +856,29 @@ export class GameEngine {
 
     // Update Extraction Portal
     if (this.extractionPortal) {
-      this.extractionPortal.pulseAngle += dt * 3;
+      this.extractionPortal.pulseAngle += dt * 2.8;
+
+      // Spawn swirling cosmic particles drawn into the vortex
+      if (this.extractionPortal.isOpen && Math.random() < 0.45) {
+        const spawnAngle = Math.random() * Math.PI * 2;
+        const spawnDist = this.extractionPortal.radius * (1.1 + Math.random() * 0.9);
+        const px = this.extractionPortal.x + Math.cos(spawnAngle) * spawnDist;
+        const py = this.extractionPortal.y + Math.sin(spawnAngle) * (spawnDist * 0.7);
+        const toCenterAngle = Math.atan2(this.extractionPortal.y - py, this.extractionPortal.x - px);
+        const swirlSpeed = 90 + Math.random() * 70;
+        const swirlAngle = toCenterAngle + (Math.PI / 2) * 0.65;
+        this.particles.push({
+          x: px,
+          y: py,
+          vx: Math.cos(swirlAngle) * swirlSpeed + Math.cos(toCenterAngle) * (swirlSpeed * 0.8),
+          vy: Math.sin(swirlAngle) * swirlSpeed + Math.sin(toCenterAngle) * (swirlSpeed * 0.8),
+          color: Math.random() < 0.5 ? '#00f5ff' : '#ffffff',
+          radius: 1.5 + Math.random() * 2,
+          life: 0.65,
+          maxLife: 0.65
+        });
+      }
+
       // Check player entering active portal
       if (this.extractionPortal.isOpen) {
         const distToPortal = Math.hypot(this.playerPos.x - this.extractionPortal.x, this.playerPos.y - this.extractionPortal.y);
@@ -1260,7 +1289,7 @@ export class GameEngine {
         const spd = ally.charDef.baseSpeed * (dist > 120 ? 1.4 : 0.85);
         ally.x += (dx / dist) * spd * dt;
         ally.y += (dy / dist) * spd * dt;
-        ally.walkCycle += dt * 12;
+        ally.walkCycle += dt * 6;
         if (!targetEnemy) {
           ally.aimAngle = Math.atan2(dy, dx);
         }
@@ -2277,8 +2306,24 @@ export class GameEngine {
             // Open extraction portal in the center
             if (this.extractionPortal) {
               this.extractionPortal.isOpen = true;
-              this.addFloatingText('¡TODOS LOS NÚCLEOS PROTEGIDOS! ¡PORTAL CENTRAL ABIERTO!', this.mission.worldSize.width / 2, this.mission.worldSize.height / 2 - 80, '#4dffc7', 24, true);
+              this.addFloatingText('¡TODOS LOS NÚCLEOS ASEGURADOS! ¡VÓRTICE CENTRAL ABIERTO!', this.mission.worldSize.width / 2, this.mission.worldSize.height / 2 - 80, '#00f5ff', 24, true);
               sound.playUpgradeSuccess();
+
+              // Grand burst of cosmic electric blue particles
+              for (let i = 0; i < 50; i++) {
+                const ang = (i * Math.PI * 2) / 50;
+                const spd = 100 + Math.random() * 150;
+                this.particles.push({
+                  x: this.extractionPortal.x,
+                  y: this.extractionPortal.y,
+                  vx: Math.cos(ang) * spd,
+                  vy: Math.sin(ang) * (spd * 0.75),
+                  color: i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#00f5ff' : '#0090ff',
+                  radius: 2 + Math.random() * 2.5,
+                  life: 1.4,
+                  maxLife: 1.4
+                });
+              }
             }
           } else {
             this.waitingForCoreSelection = true;
@@ -2525,83 +2570,139 @@ export class GameEngine {
     const worldW = this.mission.worldSize.width;
     const worldH = this.mission.worldSize.height;
 
-    // Martian Orange-Red Soil Gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, worldW, worldH);
-    bgGrad.addColorStop(0, '#2b0e07');
-    bgGrad.addColorStop(0.5, '#3d1509');
-    bgGrad.addColorStop(1, '#220a05');
-    ctx.fillStyle = bgGrad;
+    // Crisp pixel rendering without antialiasing blur
+    ctx.imageSmoothingEnabled = false;
+
+    // 1. Martian Tiled Floor (The Escapists style 64x64 pixel grid tiles)
+    const tileSize = 64;
+    const minTileX = Math.max(0, Math.floor((this.camera.x - this.canvas.width) / tileSize) * tileSize);
+    const maxTileX = Math.min(worldW, Math.ceil((this.camera.x + this.canvas.width) / tileSize) * tileSize);
+    const minTileY = Math.max(0, Math.floor((this.camera.y - this.canvas.height) / tileSize) * tileSize);
+    const maxTileY = Math.min(worldH, Math.ceil((this.camera.y + this.canvas.height) / tileSize) * tileSize);
+
+    // Deep Martian base floor
+    ctx.fillStyle = '#26110a';
     ctx.fillRect(0, 0, worldW, worldH);
 
-    // Martian Sand Dunes & Texture Waves
-    ctx.strokeStyle = 'rgba(255, 120, 45, 0.07)';
-    ctx.lineWidth = 2;
-    for (let y = 80; y < worldH; y += 120) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      for (let x = 0; x <= worldW; x += 180) {
-        const waveY = y + Math.sin(x * 0.015 + y) * 20;
-        ctx.lineTo(x, waveY);
+    // Draw textured floor tiles
+    for (let tx = minTileX; tx < maxTileX; tx += tileSize) {
+      for (let ty = minTileY; ty < maxTileY; ty += tileSize) {
+        const tileHash = Math.abs(Math.sin(tx * 12.9898 + ty * 78.233) * 43758.5453);
+        const tileVar = Math.floor(tileHash * 10) % 4;
+
+        // Base tile tone
+        if (tileVar === 0) {
+          ctx.fillStyle = '#2c140c';
+        } else if (tileVar === 1) {
+          ctx.fillStyle = '#31170e';
+        } else if (tileVar === 2) {
+          ctx.fillStyle = '#28120b';
+        } else {
+          ctx.fillStyle = '#35190f';
+        }
+        ctx.fillRect(tx, ty, tileSize, tileSize);
+
+        // Tile inner border / bevel (The Escapists compound paving)
+        ctx.fillStyle = '#1c0c07'; // Bottom/Right shadow seam
+        ctx.fillRect(tx, ty + tileSize - 2, tileSize, 2);
+        ctx.fillRect(tx + tileSize - 2, ty, 2, tileSize);
+
+        ctx.fillStyle = 'rgba(255, 140, 70, 0.08)'; // Top/Left highlight seam
+        ctx.fillRect(tx, ty, tileSize - 2, 2);
+        ctx.fillRect(tx, ty, 2, tileSize - 2);
+
+        // Subtle Martian grit / screw rivets on tiles
+        if (tileVar === 1) {
+          ctx.fillStyle = '#170a06';
+          ctx.fillRect(tx + 8, ty + 8, 3, 3);
+          ctx.fillRect(tx + tileSize - 11, ty + 8, 3, 3);
+          ctx.fillRect(tx + 8, ty + tileSize - 11, 3, 3);
+          ctx.fillRect(tx + tileSize - 11, ty + tileSize - 11, 3, 3);
+        } else if (tileVar === 3) {
+          // Cracked tile detail
+          ctx.fillStyle = '#150804';
+          ctx.fillRect(tx + 20, ty + 24, 8, 2);
+          ctx.fillRect(tx + 26, ty + 26, 4, 8);
+          ctx.fillRect(tx + 28, ty + 34, 10, 2);
+        }
       }
-      ctx.stroke();
     }
 
-    // Grid coordinates
-    ctx.strokeStyle = 'rgba(255, 140, 60, 0.04)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= worldW; x += 100) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, worldH);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= worldH; y += 100) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(worldW, y);
-      ctx.stroke();
-    }
-
-    // Draw Martian Mountains & Rock Ridges
+    // 2. Blocky Pixelated Rock Formations (The Escapists 2.5D Crystalline Boulders)
     this.mountains.forEach(m => {
       ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.rotate(m.rotation);
+      const bw = Math.round(m.radiusX * 1.5);
+      const bh = Math.round(m.radiusY * 1.3);
+      const bx = Math.round(m.x - bw / 2);
+      const by = Math.round(m.y - bh / 2);
+      const depth = Math.round(m.height * 0.55); // Vertical 2.5D depth extrusion
 
-      // Mountain Base Shade
-      ctx.fillStyle = 'rgba(18, 5, 2, 0.65)';
-      ctx.beginPath();
-      ctx.ellipse(8, 12, m.radiusX * 1.05, m.radiusY * 1.05, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // Ground Drop Shadow (pixelated stepped shadow under rock)
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(bx - 6, by + bh - 4, bw + 12, depth + 10);
+      ctx.fillRect(bx - 2, by + bh + depth + 4, bw + 4, 4);
 
-      // Mountain Body
-      const mountGrad = ctx.createRadialGradient(0, -m.height * 0.2, 5, 0, 0, m.radiusX);
-      mountGrad.addColorStop(0, m.peakColor);
-      mountGrad.addColorStop(0.6, m.baseColor);
-      mountGrad.addColorStop(1, '#3b1207');
-      ctx.fillStyle = mountGrad;
+      // 2.5D Extruded Front Wall / Rock Facade (Darker shadow face)
+      ctx.fillStyle = '#1e0a05'; // Outline
+      ctx.fillRect(bx - 2, by + depth - 2, bw + 4, bh + 4);
 
-      ctx.beginPath();
-      ctx.ellipse(0, 0, m.radiusX, m.radiusY, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = '#3e160a'; // Dark face
+      ctx.fillRect(bx, by + depth, bw, bh);
 
-      // Rock Ridges / Crags
-      ctx.strokeStyle = 'rgba(255, 180, 100, 0.35)';
-      ctx.lineWidth = 2;
-      m.ridges.forEach(r => {
-        ctx.beginPath();
-        ctx.moveTo(r.x1, r.y1);
-        ctx.lineTo(r.x2, r.y2);
-        ctx.stroke();
-      });
+      // Vertical brick / stratified rock lines on the front face
+      ctx.fillStyle = '#260c05';
+      for (let s = 14; s < bw; s += 20) {
+        ctx.fillRect(bx + s, by + depth, 3, bh);
+      }
+      ctx.fillRect(bx, by + depth + Math.floor(bh / 2), bw, 2);
+
+      // Top Surface of the Rock / Platform (The Escapists walkable/solid top)
+      ctx.fillStyle = '#180703'; // Outline
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+
+      ctx.fillStyle = '#7a2e16'; // Base top tone
+      ctx.fillRect(bx, by, bw, bh);
+
+      // Top surface bevels and facets
+      ctx.fillStyle = '#a64220'; // Top highlight
+      ctx.fillRect(bx, by, bw, 4);
+      ctx.fillRect(bx, by, 4, bh);
+
+      ctx.fillStyle = '#551f0e'; // Bottom facet shadow on top plate
+      ctx.fillRect(bx + 4, by + bh - 5, bw - 4, 5);
+      ctx.fillRect(bx + bw - 5, by + 4, 5, bh - 4);
+
+      // Martian crystal / mineral veins in rock (pixel blocks)
+      ctx.fillStyle = '#ff7728';
+      ctx.fillRect(bx + Math.floor(bw * 0.3), by + Math.floor(bh * 0.3), 8, 4);
+      ctx.fillRect(bx + Math.floor(bw * 0.3) + 4, by + Math.floor(bh * 0.3) + 4, 6, 6);
+
+      ctx.fillStyle = '#ffd700';
+      ctx.fillRect(bx + Math.floor(bw * 0.65), by + Math.floor(bh * 0.5), 6, 6);
+      ctx.fillRect(bx + Math.floor(bw * 0.65) + 3, by + Math.floor(bh * 0.5) - 3, 4, 4);
 
       ctx.restore();
     });
 
-    // World Boundary Border
-    ctx.strokeStyle = '#ff7728';
-    ctx.lineWidth = 6;
+    // 3. Perimeter Security Wall (The Escapists perimeter compound fences & hazard border)
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 10;
     ctx.strokeRect(0, 0, worldW, worldH);
+
+    ctx.strokeStyle = '#ff7728';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, worldW - 8, worldH - 8);
+
+    // Hazard Stripes on World Border
+    ctx.fillStyle = '#ffd700';
+    for (let bx = 16; bx < worldW; bx += 32) {
+      ctx.fillRect(bx, 2, 12, 6);
+      ctx.fillRect(bx, worldH - 8, 12, 6);
+    }
+    for (let by = 16; by < worldH; by += 32) {
+      ctx.fillRect(2, by, 6, 12);
+      ctx.fillRect(worldW - 8, by, 12, 6);
+    }
   }
 
   private drawExtractionPortal() {
@@ -2613,50 +2714,152 @@ export class GameEngine {
     ctx.translate(p.x, p.y);
 
     if (p.isOpen) {
-      // Swirling active extraction portal
-      const portalGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, p.radius);
-      portalGrad.addColorStop(0, '#ffffff');
-      portalGrad.addColorStop(0.3, '#4dffc7');
-      portalGrad.addColorStop(0.7, '#2ed573');
-      portalGrad.addColorStop(1, 'rgba(46, 213, 115, 0)');
+      const time = this.globalTime;
+      const pulse = 1 + Math.sin(p.pulseAngle * 1.8) * 0.06;
 
-      ctx.fillStyle = portalGrad;
+      // 1. Outer Deep Cosmic Aura / Blue Glow
+      const glowGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, p.radius * 2.6 * pulse);
+      glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      glowGrad.addColorStop(0.12, 'rgba(0, 225, 255, 0.85)');
+      glowGrad.addColorStop(0.35, 'rgba(0, 140, 255, 0.6)');
+      glowGrad.addColorStop(0.7, 'rgba(0, 40, 160, 0.25)');
+      glowGrad.addColorStop(1, 'rgba(0, 20, 80, 0)');
+
+      ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, p.radius * (1 + Math.sin(p.pulseAngle) * 0.08), 0, Math.PI * 2);
+      ctx.arc(0, 0, p.radius * 2.6 * pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Swirl rings
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.rotate(p.pulseAngle * (i % 2 === 0 ? 1 : -1) + (i * Math.PI) / 3);
-        ctx.strokeStyle = i === 0 ? '#ffffff' : '#4dffc7';
-        ctx.lineWidth = 3 - i * 0.5;
+      // 2. Diamond / Almond-shaped crackling energy rift boundary (matching user's uploaded reference)
+      const diamondW = p.radius * 2.9 * pulse;
+      const diamondH = p.radius * 1.9 * pulse;
+
+      // Outer crackling electric arcs along the diamond rift
+      ctx.save();
+      for (let arc = 0; arc < 4; arc++) {
+        const jitter = Math.sin(time * 18 + arc * 1.6) * 3.5;
+        ctx.strokeStyle = arc % 2 === 0 ? 'rgba(0, 245, 255, 0.85)' : 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = arc % 2 === 0 ? 2.5 : 1.5;
         ctx.beginPath();
-        ctx.ellipse(0, 0, p.radius * 0.8, p.radius * 0.4, 0, 0, Math.PI * 2);
+        ctx.moveTo(-diamondW / 2 - jitter, 0);
+        ctx.quadraticCurveTo(0, -diamondH / 2 - jitter, diamondW / 2 + jitter, 0);
+        ctx.quadraticCurveTo(0, diamondH / 2 + jitter, -diamondW / 2 - jitter, 0);
         ctx.stroke();
+      }
+
+      // Crackling lightning tendrils branching out from diamond vertices
+      const corners = [
+        { x: -diamondW / 2, y: 0, dx: -1, dy: 0 },
+        { x: diamondW / 2, y: 0, dx: 1, dy: 0 },
+        { x: 0, y: -diamondH / 2, dx: 0, dy: -1 },
+        { x: 0, y: diamondH / 2, dx: 0, dy: 1 }
+      ];
+      ctx.strokeStyle = '#00f5ff';
+      ctx.lineWidth = 1.8;
+      corners.forEach((c, idx) => {
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y);
+        const l1x = c.x + c.dx * 18 + Math.sin(time * 24 + idx) * 8;
+        const l1y = c.y + c.dy * 18 + Math.cos(time * 24 + idx) * 8;
+        ctx.lineTo(l1x, l1y);
+        const l2x = l1x + c.dx * 16 + Math.sin(time * 32 + idx * 2) * 6;
+        const l2y = l1y + c.dy * 16 + Math.cos(time * 32 + idx * 2) * 6;
+        ctx.lineTo(l2x, l2y);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 3. Draw the swirling cosmic vortex sprite image
+      const spriteLoaded = this.portalImg && this.portalImg.complete && this.portalImg.naturalWidth > 0;
+      if (spriteLoaded && this.portalImg) {
+        ctx.save();
+        // Dynamic continuous rotation matching the cyclone swirl in the user's reference
+        ctx.rotate(p.pulseAngle * 1.1);
+        const spriteSize = p.radius * 3.4 * pulse;
+        ctx.drawImage(this.portalImg, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+
+        // Secondary counter-spinning ethereal layer for visual depth
+        ctx.globalAlpha = 0.35 + Math.sin(p.pulseAngle * 2.5) * 0.15;
+        ctx.rotate(-p.pulseAngle * 2.2);
+        const innerSize = spriteSize * 0.76;
+        ctx.drawImage(this.portalImg, -innerSize / 2, -innerSize / 2, innerSize, innerSize);
         ctx.restore();
       }
 
-      // Portal Tag
+      // 4. Procedural Spiral Energy Strands (reinforcing the spiral arms)
+      ctx.save();
+      const numArms = 5;
+      for (let a = 0; a < numArms; a++) {
+        const baseAngle = (a * Math.PI * 2) / numArms + p.pulseAngle * 1.5;
+        ctx.strokeStyle = a % 2 === 0 ? 'rgba(0, 240, 255, 0.75)' : 'rgba(120, 210, 255, 0.55)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let step = 0; step < 24; step++) {
+          const t = step / 24;
+          const r = p.radius * (1 - t * 0.9) * pulse;
+          const theta = baseAngle + t * Math.PI * 2.2;
+          const sx = Math.cos(theta) * r;
+          const sy = Math.sin(theta) * r * 0.75; // slightly elliptical to match diamond rift aspect
+          if (step === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 5. Blinding White-Cyan Singularity Core
+      ctx.save();
+      const coreR = 10 + Math.sin(p.pulseAngle * 4) * 3;
+      const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, coreR * 2.4);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.35, '#a5f3fc');
+      coreGrad.addColorStop(0.7, '#00d2ff');
+      coreGrad.addColorStop(1, 'rgba(0, 210, 255, 0)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 6. Tactical Portal Tag
       ctx.font = "bold 13px 'Space Grotesk', sans-serif";
-      ctx.fillStyle = '#4dffc7';
+      ctx.fillStyle = '#38bdf8';
       ctx.textAlign = 'center';
-      ctx.fillText('¡PORTAL DE EXTRACCIÓN ACTIVO!', 0, -p.radius - 16);
-      ctx.fillText('ENTRA AQUÍ PARA EVACUAR', 0, -p.radius - 3);
+      ctx.shadowColor = '#0284c7';
+      ctx.shadowBlur = 8;
+      ctx.fillText('¡VÓRTICE DE EXTRACCIÓN ABIERTO!', 0, -p.radius * 1.6 - 16);
+      ctx.font = "bold 11px 'JetBrains Mono', monospace";
+      ctx.fillStyle = '#e0f2fe';
+      ctx.shadowBlur = 0;
+      ctx.fillText('CRUZA EL RIFT PARA EVACUAR', 0, -p.radius * 1.6 - 3);
     } else {
       // Inactive / Dormant portal pad
-      ctx.fillStyle = '#1c0c07';
+      ctx.fillStyle = '#0c1524';
       ctx.beginPath();
       ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#5a2d18';
+
+      // Martian dormant border with blue runic markings
+      ctx.strokeStyle = '#1e3a5f';
       ctx.lineWidth = 3;
       ctx.stroke();
 
+      // Subtle rune ring
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius * 0.65, 0, Math.PI * 2);
+      ctx.stroke();
+
       ctx.font = "11px 'JetBrains Mono', monospace";
-      ctx.fillStyle = '#8a5c43';
+      ctx.fillStyle = '#64748b';
       ctx.textAlign = 'center';
-      ctx.fillText('PORTAL INACTIVO', 0, -p.radius - 12);
+      ctx.fillText('VÓRTICE INACTIVO', 0, -p.radius - 12);
       ctx.fillText('(Defiende todos los núcleos)', 0, -p.radius - 2);
     }
 

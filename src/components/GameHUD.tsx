@@ -5,6 +5,7 @@ import { TacticalOrder } from '../types/game';
 import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
+import { PixelCharacterAvatar } from '../game/PixelCharacterAvatar';
 
 interface GameHUDProps {
   engine: GameEngine;
@@ -92,7 +93,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           // Draw Extraction Portal (when open)
           if (engine.extractionPortal && engine.extractionPortal.isOpen) {
             const portalPulse = Math.sin(Date.now() * 0.006) * 1.5;
-            mmCtx.fillStyle = '#4dffc7';
+            mmCtx.fillStyle = '#00f5ff';
             mmCtx.beginPath();
             mmCtx.arc(engine.extractionPortal.x * scaleX, engine.extractionPortal.y * scaleY, 5 + portalPulse, 0, Math.PI * 2);
             mmCtx.fill();
@@ -304,7 +305,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
   // Add Extraction Portal (when open)
   if (engine.extractionPortal && engine.extractionPortal.isOpen) {
-    checkAndAddBeacon('portal', engine.extractionPortal.x, engine.extractionPortal.y, 'PORTAL DE EXTRACCIÓN', '#4dffc7');
+    checkAndAddBeacon('portal', engine.extractionPortal.x, engine.extractionPortal.y, 'VÓRTICE DE EXTRACCIÓN', '#00f5ff');
   }
 
   return (
@@ -322,11 +323,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 key={`${member.defId}-${idx}`}
                 className="flex items-center gap-1.5 sm:gap-2 bg-[#180d07]/90 border border-[#381f12] p-1.5 px-2 rounded-xl shadow-md backdrop-blur-sm"
               >
-                <div
-                  className="w-6 h-6 rounded-lg flex items-center justify-center font-bold text-[10px] text-black shadow-sm shrink-0"
-                  style={{ backgroundColor: char.avatarColor }}
-                >
-                  {char.name[0]}
+                <div className="w-6 h-6 rounded-lg bg-[#0b0604] border border-[#381f12] flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+                  <PixelCharacterAvatar charDef={char} size={24} />
                 </div>
 
                 <div className="w-24 sm:w-28 flex flex-col gap-0.5">
@@ -532,6 +530,50 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             );
           })()}
+
+          {/* 25-Second Preparation Countdown Alert Pill (Cleanly stacked below Tactical Orders Bar, never overlapping) */}
+          {engine.corePrepTimer > 0 && !engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
+            <div className="flex items-center gap-2 mt-1.5 bg-[#170c06]/95 border border-[#ffd700] px-3 py-1 rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.35)] font-mono text-[10px] sm:text-xs text-[#ffd700] z-20 pointer-events-auto backdrop-blur-md animate-pulse">
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ffd700] shrink-0" />
+              <span className="font-bold text-[#fff48f] tracking-tight">
+                PREPARACIÓN: <strong className="text-[#ffd700] font-black">{Math.ceil(engine.corePrepTimer)}s</strong>
+              </span>
+              <div className="h-3 w-[1px] bg-[#ffd700]/50" />
+              <button
+                onClick={() => engine.skipCorePreparation()}
+                className="px-2.5 py-0.5 rounded-lg bg-[#ffd700] hover:bg-[#fff275] text-black font-black text-[9px] sm:text-[10px] flex items-center gap-1 transition-transform active:scale-95 cursor-pointer shrink-0 shadow-sm"
+                title="Iniciar asalto de inmediato"
+              >
+                <FastForward className="w-3 h-3" />
+                <span>INICIAR</span>
+              </button>
+            </div>
+          )}
+
+          {/* Extraction Portal Alert Banner (Cleanly stacked below Tactical Orders and Prep Timer, zero overlap) */}
+          {engine.extractionPortal?.isOpen && (
+            <button
+              onClick={() => {
+                sound.playVictoryFanfare();
+                engine.triggerVictory();
+              }}
+              className="mt-1.5 bg-gradient-to-r from-[#0d2e1f] via-[#10422d] to-[#0d2e1f] border-2 border-[#4dffc7] px-3 sm:px-4 py-1 sm:py-1.5 rounded-xl shadow-[0_0_25px_rgba(77,255,199,0.35)] flex items-center gap-1.5 sm:gap-2 font-mono text-[9px] sm:text-xs text-[#4dffc7] font-bold animate-pulse z-20 pointer-events-auto cursor-pointer hover:scale-105 active:scale-95 transition-transform backdrop-blur-md"
+            >
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#4dffc7] shrink-0" />
+              <span>
+                {engine.mission.type === 'sabotage'
+                  ? '¡CAÑONES DESTRUIDOS!'
+                  : engine.mission.type === 'boss_hunt'
+                  ? '¡JEFE ELIMINADO!'
+                  : engine.mission.type === 'escort'
+                  ? '¡TITÁN EVACUADO!'
+                  : engine.mission.type === 'survival'
+                  ? '¡SUPERVIVENCIA LOGRADA!'
+                  : '¡NÚCLEOS ASEGURADOS!'}{' '}
+                ENTRA AL PORTAL O TOCA AQUÍ PARA EVACUAR
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Top Right: Minimap & Controls/Pause/Mute */}
@@ -575,25 +617,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
       </div>
-
-      {/* 25-Second Preparation Countdown Alert Pill (Ultra compact, clean, non-intrusive) */}
-      {engine.corePrepTimer > 0 && !engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
-        <div className="absolute top-12 sm:top-14 left-1/2 -translate-x-1/2 bg-[#170c06]/95 border border-[#ffd700]/80 px-2.5 py-0.5 sm:py-1 rounded-full shadow-[0_0_15px_rgba(255,215,0,0.3)] flex items-center gap-2 font-mono text-[9px] sm:text-[11px] text-[#ffd700] z-20 pointer-events-auto backdrop-blur-sm whitespace-nowrap animate-pulse">
-          <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#ffd700] shrink-0" />
-          <span className="font-bold text-[#fff48f] tracking-tight">
-            PREPARACIÓN: <strong className="text-[#ffd700] font-black">{Math.ceil(engine.corePrepTimer)}s</strong>
-          </span>
-          <div className="h-3 w-[1px] bg-[#ffd700]/40" />
-          <button
-            onClick={() => engine.skipCorePreparation()}
-            className="px-2 py-0.5 rounded-full bg-[#ffd700] hover:bg-[#fff275] text-black font-black text-[8px] sm:text-[9px] flex items-center gap-1 transition-transform active:scale-95 cursor-pointer shrink-0 shadow-sm"
-            title="Iniciar asalto de inmediato"
-          >
-            <FastForward className="w-2.5 h-2.5" />
-            <span>INICIAR</span>
-          </button>
-        </div>
-      )}
 
       {/* Core Selection Modal in Defense Missions */}
       {engine.mission.type === 'defense' && engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
@@ -656,20 +679,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Extraction Portal Alert Banner */}
-      {engine.extractionPortal?.isOpen && (
-        <button
-          onClick={() => {
-            sound.playVictoryFanfare();
-            engine.triggerVictory();
-          }}
-          className="absolute top-14 sm:top-18 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#0d2e1f] via-[#10422d] to-[#0d2e1f] border-2 border-[#4dffc7] px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl shadow-[0_0_30px_rgba(77,255,199,0.4)] flex items-center gap-2 font-mono text-[10px] sm:text-xs text-[#4dffc7] font-bold animate-pulse z-30 pointer-events-auto cursor-pointer hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 text-[#4dffc7] shrink-0" />
-          <span>¡NÚCLEOS ASEGURADOS! ENTRA AL PORTAL O TOCA AQUÍ PARA EVACUAR</span>
-        </button>
       )}
 
       {/* Bottom Center: Player Active Ability & Ultimate Controls */}

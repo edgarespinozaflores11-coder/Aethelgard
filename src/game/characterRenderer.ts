@@ -44,250 +44,304 @@ export function drawProceduralCharacter({
     ctx.globalAlpha = 0.45;
   }
 
-  // --- Step Calculations (Procedural walk cycle) ---
-  const movingCycle = isMoving ? walkCycle : 0;
-  const idleBreathing = isMoving ? 0 : Math.sin(globalTime * 3.5) * 1.2;
-  const bobbing = isMoving ? Math.abs(Math.sin(movingCycle)) * 3.5 : idleBreathing;
-  const tiltAngle = isMoving ? Math.sin(movingCycle) * 0.12 : Math.sin(globalTime * 2) * 0.03;
-  const squashX = isMoving ? 1 - Math.sin(movingCycle * 2) * 0.06 : 1 + Math.sin(globalTime * 3.5) * 0.02;
-  const squashY = isMoving ? 1 + Math.sin(movingCycle * 2) * 0.06 : 1 - Math.sin(globalTime * 3.5) * 0.02;
-
-  // Determine facing direction (flip character horizontally if aiming left)
+  // Determine facing direction
   const isFacingLeft = Math.cos(aimAngle) < 0;
-  const flipFactor = isFacingLeft ? -1 : 1;
+  const flip = isFacingLeft ? -1 : 1;
 
-  // Height lift for 2.5D Brawl Stars perspective (upright vertical stance)
-  const zLift = perspective3D ? 5 : 0;
+  // The Escapists step/bob animation (natural 4-frame stepped pixel walk cadence)
+  const stepPhase = isMoving ? Math.floor(walkCycle % 4) : 0;
+  const bobY = isMoving ? (stepPhase % 2 === 1 ? -1 : 0) : Math.round(Math.sin(globalTime * 2.5) * 0.6);
 
-  // 1. Soft Dynamic Ground Shadow (Brawl Stars Style)
-  ctx.save();
-  const shadowScale = isMoving ? 1 - (bobbing / 16) : 1;
-  if (perspective3D) {
-    const shadowGrad = ctx.createRadialGradient(x, y + 14, 2, x, y + 14, 16 * shadowScale);
-    shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
-    shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.35)');
-    shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.beginPath();
-    ctx.ellipse(x, y + 14, 16 * shadowScale, 7.5 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(x, y + 14, 14 * shadowScale, 6 * shadowScale, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // 2. Animated Feet / Boots (Grounded)
-  ctx.save();
-  ctx.translate(x, y + 10);
-  
-  const stepDirection = moveAngle !== undefined ? moveAngle : aimAngle;
-  const stepCos = Math.cos(stepDirection);
-  const stepSin = Math.sin(stepDirection);
-
-  // Left Foot
-  const leftStepOffset = isMoving ? Math.sin(movingCycle) * 6 : -3;
-  const leftFootLift = isMoving ? Math.max(0, -Math.cos(movingCycle)) * 4.5 : 0;
-  ctx.fillStyle = '#1c1511';
+  // 1. Solid Retro Pixel Drop Shadow (The Escapists flat oval under feet)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
   ctx.beginPath();
-  ctx.ellipse(
-    -5 * flipFactor + (isMoving ? stepCos * leftStepOffset * 0.7 : 0),
-    -leftFootLift + (isMoving ? stepSin * leftStepOffset * 0.4 : 0),
-    4,
-    2.5,
-    tiltAngle,
-    0,
-    Math.PI * 2
-  );
-  ctx.fill();
-  ctx.strokeStyle = charDef.accentColor;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  // Right Foot
-  const rightStepOffset = isMoving ? Math.sin(movingCycle + Math.PI) * 6 : 3;
-  const rightFootLift = isMoving ? Math.max(0, -Math.cos(movingCycle + Math.PI)) * 4.5 : 0;
-  ctx.fillStyle = '#1c1511';
-  ctx.beginPath();
-  ctx.ellipse(
-    5 * flipFactor + (isMoving ? stepCos * rightStepOffset * 0.7 : 0),
-    -rightFootLift + (isMoving ? stepSin * rightStepOffset * 0.4 : 0),
-    4,
-    2.5,
-    -tiltAngle,
-    0,
-    Math.PI * 2
-  );
-  ctx.fill();
-  ctx.strokeStyle = charDef.accentColor;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.restore();
-
-  // 3. Body Container (Applies 3D Z-Lift, Bobbing, Squash/Stretch & Wobble)
-  ctx.save();
-  ctx.translate(x, y - bobbing - zLift);
-  ctx.rotate(tiltAngle);
-  ctx.scale(squashX, squashY);
-
-  // --- Character Specific Visuals ---
-  const isNative = charDef.faction === 'native';
-
-  // Back Equipment / Power Reactor (Glows on back)
-  ctx.fillStyle = isNative ? '#10ac84' : '#2f3542';
-  ctx.beginPath();
-  ctx.roundRect(-7 * flipFactor - 3, -10, 6, 12, 2);
+  ctx.ellipse(x, y + 15, 12, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Reactor core pulse
-  const reactorGlow = ctx.createRadialGradient(-7 * flipFactor, -4, 1, -7 * flipFactor, -4, 5);
-  reactorGlow.addColorStop(0, charDef.accentColor);
-  reactorGlow.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = reactorGlow;
-  ctx.beginPath();
-  ctx.arc(-7 * flipFactor, -4, 5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Torso / Armor Body (3D Cel-shaded gradient)
-  const bodyGrad = ctx.createLinearGradient(0, -14, 0, 8);
-  bodyGrad.addColorStop(0, charDef.avatarColor);
-  bodyGrad.addColorStop(0.65, charDef.avatarColor);
-  bodyGrad.addColorStop(1, '#150d09');
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, -2, 11, 10, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = isLeader ? '#ffd700' : '#ffffff';
-  ctx.lineWidth = isLeader ? 2.2 : 1.5;
-  ctx.stroke();
-
-  // 3D Top Shoulder Highlights
-  if (perspective3D) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, -2, 10, -Math.PI * 0.85, -Math.PI * 0.15);
-    ctx.stroke();
-  }
-
-  // Chest Armor Plate / Crest
-  ctx.fillStyle = isNative ? '#1b4332' : '#331a0e';
-  ctx.beginPath();
-  ctx.roundRect(-5, -6, 10, 7, 2);
-  ctx.fill();
-  ctx.strokeStyle = charDef.accentColor;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  // Head / Helmet with 3D spherical shading
-  const headGrad = ctx.createRadialGradient(-2, -15, 1, 0, -13, 8);
-  headGrad.addColorStop(0, '#ffffff');
-  headGrad.addColorStop(0.25, charDef.avatarColor);
-  headGrad.addColorStop(1, '#1b120c');
-  ctx.fillStyle = headGrad;
-  ctx.beginPath();
-  ctx.arc(0, -13, 7.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  // 3D Rim Light on top of helmet
-  if (perspective3D) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, -13, 6.5, -Math.PI * 0.8, -Math.PI * 0.2);
-    ctx.stroke();
-  }
-
-  // Visor / Cybernetic Eyes / Bio Glow (Faces aiming direction)
-  const visorOffsetX = 2.5 * flipFactor;
-  const visorOffsetY = -13 + Math.sin(aimAngle) * 1.5;
-  ctx.fillStyle = isNative ? '#55efc4' : '#5ce1e6';
-  ctx.beginPath();
-  ctx.ellipse(visorOffsetX, visorOffsetY, 3.5, 2, aimAngle * 0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  // Leader Star Indicator on head
+  // Leader Aura Ring (Pixelated dashed ring on ground)
   if (isLeader) {
-    ctx.fillStyle = '#ffd700';
+    ctx.strokeStyle = '#ffd700';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, -23, 3.5, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 15, 15, 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Leader Chevron / Arrow above head
+    ctx.fillStyle = '#ffd700';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 1.5;
+    const arrowY = y - 36 + Math.sin(globalTime * 4) * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, arrowY + 7);
+    ctx.lineTo(x - 6, arrowY);
+    ctx.lineTo(x - 2, arrowY);
+    ctx.lineTo(x - 2, arrowY - 6);
+    ctx.lineTo(x + 2, arrowY - 6);
+    ctx.lineTo(x + 2, arrowY);
+    ctx.lineTo(x + 6, arrowY);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
     ctx.stroke();
   }
 
-  ctx.restore(); // Restore Body transform
+  // Base positioning for humanoid character (Athletic tactical pixel proportions)
+  // Disable antialiasing smoothing for crisp pixel edges
+  ctx.imageSmoothingEnabled = false;
 
-  // 4. Weapon & Hands (Aimed dynamically towards target with Recoil Kickback)
   ctx.save();
-  ctx.translate(x, y - bobbing - zLift - 2);
+  ctx.translate(Math.round(x), Math.round(y + bobY));
+  ctx.scale(1.25, 1.25);
 
-  // Weapon recoil kickback along fire vector
-  const recoilDist = recoil * 7;
+  // --- 2. LEGS & BOOTS (Natural, athletic tactical stride) ---
+  let leftLegY = 5;
+  let rightLegY = 5;
+  let leftLegX = -4;
+  let rightLegX = 1;
+
+  if (isMoving) {
+    if (stepPhase === 0) {
+      leftLegY = 3; // left forward
+      rightLegY = 6; // right back
+    } else if (stepPhase === 1) {
+      leftLegY = 5; // passing
+      rightLegY = 5;
+    } else if (stepPhase === 2) {
+      leftLegY = 6; // left back
+      rightLegY = 3; // right forward
+    } else {
+      leftLegY = 5; // passing
+      rightLegY = 5;
+    }
+  }
+
+  // Boot / Trousers Colors
+  const pantsColor = charDef.faction === 'native' ? '#1b4332' : '#23272e';
+  const bootsColor = '#0f1115';
+  const pantsHighlight = charDef.accentColor;
+
+  // Draw Left Leg (3x8 pixel block)
+  ctx.fillStyle = '#000000'; // Dark outline
+  ctx.fillRect(leftLegX - 1, leftLegY - 1, 5, 9);
+  ctx.fillStyle = pantsColor;
+  ctx.fillRect(leftLegX, leftLegY, 3, 5);
+  ctx.fillStyle = pantsHighlight;
+  ctx.fillRect(leftLegX, leftLegY + 1, 1, 2);
+  ctx.fillStyle = bootsColor;
+  ctx.fillRect(leftLegX, leftLegY + 5, 3, 2);
+
+  // Draw Right Leg (3x8 pixel block)
+  ctx.fillStyle = '#000000'; // Dark outline
+  ctx.fillRect(rightLegX - 1, rightLegY - 1, 5, 9);
+  ctx.fillStyle = pantsColor;
+  ctx.fillRect(rightLegX, rightLegY, 3, 5);
+  ctx.fillStyle = pantsHighlight;
+  ctx.fillRect(rightLegX + 2, rightLegY + 1, 1, 2);
+  ctx.fillStyle = bootsColor;
+  ctx.fillRect(rightLegX, rightLegY + 5, 3, 2);
+
+  // --- 3. TORSO / TACTICAL UNIFORM (Proportional 12x10 chest with broad shoulders) ---
+  const torsoW = 12;
+  const torsoH = 10;
+  const torsoX = -6;
+  const torsoY = -5;
+
+  // Heavy Black Pixel Outline (Signature The Escapists border)
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(torsoX - 1, torsoY - 1, torsoW + 2, torsoH + 2);
+
+  // Uniform Primary Base Color
+  ctx.fillStyle = charDef.avatarColor;
+  ctx.fillRect(torsoX, torsoY, torsoW, torsoH);
+
+  // Tactical Vest / Inmate Jumpsuit Detail
+  if (charDef.faction === 'native') {
+    // Tribal / Flora Bio-plating
+    ctx.fillStyle = '#10ac84';
+    ctx.fillRect(torsoX + 2, torsoY + 1, torsoW - 4, torsoH - 2);
+    // Luminescent vine / crystal line down middle
+    ctx.fillStyle = '#55efc4';
+    ctx.fillRect(torsoX + 4, torsoY + 2, 4, torsoH - 4);
+  } else {
+    // Human Military Flak Vest / Inmate straps
+    ctx.fillStyle = '#2c3440';
+    ctx.fillRect(torsoX + 2, torsoY + 1, torsoW - 4, torsoH - 2);
+    // Accent insignia stripes / rank badge
+    ctx.fillStyle = charDef.accentColor;
+    ctx.fillRect(torsoX + 3, torsoY + 2, 6, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(torsoX + 4, torsoY + 5, 4, 2);
+  }
+
+  // Belt / Utility Buckle
+  ctx.fillStyle = '#0f1115';
+  ctx.fillRect(torsoX, torsoY + torsoH - 2, torsoW, 2);
+  ctx.fillStyle = '#e0e0e0';
+  ctx.fillRect(-1, torsoY + torsoH - 2, 2, 2);
+
+  // --- 4. BACKPACK / OXYGEN TANK ---
+  const packX = flip > 0 ? torsoX - 2 : torsoX + torsoW;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(packX - 1, torsoY + 1, 3, 7);
+  ctx.fillStyle = charDef.accentColor;
+  ctx.fillRect(packX, torsoY + 2, 2, 5);
+
+  // --- 5. HEAD / FACE (Sleek 8x8 proportioned head, no bobblehead) ---
+  const headW = 8;
+  const headH = 8;
+  const headX = -4;
+  const headY = torsoY - headH; // -5 - 8 = -13
+
+  // Head Dark Pixel Outline
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(headX - 1, headY - 1, headW + 2, headH + 2);
+
+  // Skin Tone (Human peach / Martian alien tones)
+  let skinColor = '#ffcca4'; // classic light peach
+  let eyeColor = '#1a1a1a';
+  if (charDef.id === 'scott') skinColor = '#ffc09f';
+  if (charDef.id === 'valeria') skinColor = '#fed7c3';
+  if (charDef.id === 'echo7') skinColor = '#a8b5c4'; // metallic cyborg skin
+  if (charDef.id === 'kaelen') skinColor = '#7bc676'; // martian forest green
+  if (charDef.id === 'nari') skinColor = '#68d8d6'; // ethereal cyan martian
+
+  ctx.fillStyle = skinColor;
+  ctx.fillRect(headX, headY, headW, headH);
+
+  // --- HAIR / HELMET / HOOD ---
+  if (charDef.id === 'scott') {
+    // Tactical Cap & Brown Military Crew Cut
+    ctx.fillStyle = '#2c3440'; // Cap
+    ctx.fillRect(headX, headY, headW, 3);
+    ctx.fillStyle = '#ff9d42'; // Cap badge
+    ctx.fillRect(headX + (flip > 0 ? 4 : 1), headY, 2, 2);
+    // Cap Visor sticking out in facing direction
+    ctx.fillStyle = '#1c222b';
+    ctx.fillRect(flip > 0 ? headX + headW : headX - 2, headY + 2, 2, 1);
+    // Sideburns
+    ctx.fillStyle = '#4a2c11';
+    ctx.fillRect(flip > 0 ? headX : headX + headW - 1, headY + 3, 1, 3);
+  } else if (charDef.id === 'valeria') {
+    // Exo-Paladin Armored Helmet with glowing cyan visor slit
+    ctx.fillStyle = '#374151';
+    ctx.fillRect(headX, headY, headW, 4);
+    // Visor slit
+    ctx.fillStyle = '#5ce1e6';
+    ctx.fillRect(headX + (flip > 0 ? 2 : 1), headY + 3, headW - 3, 2);
+  } else if (charDef.id === 'echo7') {
+    // Cyborg Headgear / Cybernetic Monocle
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(headX, headY, headW, 3);
+    // Glowing magenta cybernetic ocular eye
+    ctx.fillStyle = '#e056fd';
+    ctx.fillRect(flip > 0 ? headX + 4 : headX + 2, headY + 3, 2, 2);
+  } else if (charDef.id === 'kaelen') {
+    // Wild Bramble Thorns / Leafy Native Hair
+    ctx.fillStyle = '#1e3f20';
+    ctx.fillRect(headX, headY, headW, 4);
+    // Hanging thorn fringe
+    ctx.fillStyle = '#2ed573';
+    ctx.fillRect(headX + 1, headY + 3, 2, 2);
+    ctx.fillRect(headX + 5, headY + 3, 2, 2);
+  } else if (charDef.id === 'nari') {
+    // Luminous Crystal Headband & Silken Native Hair
+    ctx.fillStyle = '#0f4c5c';
+    ctx.fillRect(headX, headY, headW, 4);
+    // Bioluminescent crystal tiara
+    ctx.fillStyle = '#48dbfb';
+    ctx.fillRect(headX + 2, headY + 1, headW - 4, 1);
+  }
+
+  // --- RETRO EYES (Subtle, expressive pixel eyes) ---
+  if (charDef.id !== 'valeria') { // Valeria has full visor
+    const eyeX = flip > 0 ? headX + 4 : headX + 2;
+    const eyeY = headY + 4;
+
+    // Pupil
+    ctx.fillStyle = eyeColor;
+    ctx.fillRect(eyeX, eyeY, 1, 2);
+
+    // White eye shine
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(eyeX, eyeY, 1, 1);
+  }
+
+  // --- 6. ARMS AND WEAPON (Swinging arms & sleek pixel guns) ---
+  ctx.restore(); // Restore to character center (x, y)
+
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y + bobY - 1));
+
+  // Recoil kickback on weapon
+  const recoilDist = recoil * 4;
   const recoilX = -Math.cos(aimAngle) * recoilDist;
   const recoilY = -Math.sin(aimAngle) * recoilDist;
   ctx.translate(recoilX, recoilY);
 
   ctx.rotate(aimAngle);
 
-  // Weapon Barrel & Stock
-  const weaponLength = charDef.role === 'Explorador' ? 24 : 16;
-  const weaponThickness = charDef.role === 'Tanque' || charDef.role === 'Coloso' ? 5 : 3.5;
-
-  // Gun Body
-  ctx.fillStyle = '#2f3542';
-  ctx.fillRect(4, -weaponThickness / 2, weaponLength, weaponThickness);
-  
-  // Gun Accent / Energy Chamber
-  ctx.fillStyle = charDef.accentColor;
-  ctx.fillRect(8, -weaponThickness / 2 + 1, weaponLength * 0.45, weaponThickness - 2);
-
-  // Gun Tip Muzzle
-  ctx.fillStyle = '#1e1410';
-  ctx.fillRect(4 + weaponLength, -weaponThickness / 2 - 0.5, 2.5, weaponThickness + 1);
-
-  // Muzzle flash on high recoil
-  if (recoil > 0.4) {
-    ctx.fillStyle = '#fff48f';
-    ctx.beginPath();
-    ctx.arc(4 + weaponLength + 3, 0, 4 * recoil, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Hand Grip
+  // Left Arm (Back arm holding barrel/stock)
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, -4, 5, 3);
   ctx.fillStyle = charDef.avatarColor;
-  ctx.beginPath();
-  ctx.arc(7, 1, 2.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(1, -3, 3, 2);
+
+  // Weapon Sprite (Pixelated weapon)
+  const isSniper = charDef.role === 'Explorador';
+  const isHeavy = charDef.role === 'Tanque';
+  const gunLen = isSniper ? 18 : (isHeavy ? 13 : 11);
+  const gunH = isHeavy ? 5 : 4;
+
+  // Gun Black Outline
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(3, -gunH / 2 - 1, gunLen + 2, gunH + 2);
+
+  // Gun Base Metal
+  ctx.fillStyle = '#2d3436';
+  ctx.fillRect(4, -gunH / 2, gunLen, gunH);
+
+  // Gun Accent Core / Energy Slit
+  ctx.fillStyle = charDef.accentColor;
+  ctx.fillRect(6, -gunH / 2 + 1, Math.round(gunLen * 0.45), gunH - 2);
+
+  // Gun Muzzle / Barrel
+  ctx.fillStyle = '#636e72';
+  ctx.fillRect(4 + gunLen - 2, -gunH / 2, 2, gunH);
+
+  // Right Arm (Front hand gripping trigger)
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(2, 1, 4, 3);
+  ctx.fillStyle = skinColor;
+  ctx.fillRect(3, 1, 2, 2);
+
+  // Muzzle flash on recoil
+  if (recoil > 0.4) {
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(4 + gunLen + 1, -3, 4, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(4 + gunLen + 2, -2, 2, 3);
+  }
 
   ctx.restore();
 
-  // 5. Clean Health Bar
+  // --- 7. RETRO HEALTH BAR & NAME TAG ---
   if (showHealthBar && currentHp < maxHp) {
-    const barW = isLeader ? 36 : 26;
-    const barH = isLeader ? 4 : 3;
-    const barY = y - 28;
+    const barW = isLeader ? 34 : 26;
+    const barH = 4;
+    const barX = Math.round(x - barW / 2);
+    const barY = Math.round(y - 34);
     const hpRatio = Math.max(0, Math.min(1, currentHp / maxHp));
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(x - barW / 2, barY, barW, barH);
+    // Dark chunky border
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
 
-    ctx.fillStyle = hpRatio > 0.4 ? (isLeader ? '#2ed573' : charDef.accentColor) : '#ff4757';
-    ctx.fillRect(x - barW / 2, barY, barW * hpRatio, barH);
+    // Red damage background
+    ctx.fillStyle = '#c0392b';
+    ctx.fillRect(barX, barY, barW, barH);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-    ctx.lineWidth = 0.8;
-    ctx.strokeRect(x - barW / 2, barY, barW, barH);
+    // Green / Team health fill
+    ctx.fillStyle = hpRatio > 0.3 ? (isLeader ? '#2ecc71' : charDef.accentColor) : '#e74c3c';
+    ctx.fillRect(barX, barY, Math.round(barW * hpRatio), barH);
   }
 
   ctx.restore();
@@ -315,10 +369,13 @@ export function drawProceduralEnemy(
     maxShieldHp?: number;
   },
   globalTime: number,
-  perspective3D: boolean = true
+  _perspective3D: boolean = true
 ) {
   ctx.save();
   ctx.translate(e.x, e.y);
+
+  // Crisp pixel rendering without antialiasing
+  ctx.imageSmoothingEnabled = false;
 
   if (e.flashTimer > 0) {
     ctx.fillStyle = '#ffffff';
@@ -328,123 +385,85 @@ export function drawProceduralEnemy(
 
   const speed = Math.hypot(e.vx, e.vy);
   const isMoving = speed > 5;
-  const walkCycle = globalTime * 10;
+  const walkCycle = globalTime * 6;
   const moveAngle = Math.atan2(e.vy, e.vx);
+  const isFacingLeft = Math.cos(moveAngle) < -0.1;
 
-  // Soft 3D Ground Shadow (Brawl Stars Style)
-  ctx.save();
-  if (perspective3D) {
-    const shadowR = e.radius * 1.05;
-    const shadowGrad = ctx.createRadialGradient(0, e.radius * 0.55, 1, 0, e.radius * 0.55, shadowR);
-    shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
-    shadowGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.35)');
-    shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.beginPath();
-    ctx.ellipse(0, e.radius * 0.55, shadowR, e.radius * 0.45, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.beginPath();
-    ctx.ellipse(0, e.radius * 0.7, e.radius * 0.9, e.radius * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
+  // Solid Retro Flat Shadow (The Escapists style)
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, Math.round(e.radius * 0.65), Math.round(e.radius * 0.95), Math.round(e.radius * 0.4), 0, 0, Math.PI * 2);
+  ctx.fill();
 
   if (e.type === 'generator') {
-    // --- Massive Martian Plasma Cannon / Biomechanical Generator (Golden Objective) ---
+    // --- Massive Martian Plasma Cannon / Biomechanical Generator (The Escapists Fortified Radar Cannon) ---
     const pulse = Math.sin(globalTime * 4);
-    const pulseRing = (globalTime * 25) % (e.radius * 1.6);
+    const pulseRing = Math.floor((globalTime * 25) % (e.radius * 1.5));
 
-    // 1. Golden Holographic Beacon Ground Wave
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
+    // 1. Orthogonal Ground Hazard Grid Zone
+    ctx.strokeStyle = 'rgba(255, 215, 0, 0.4)';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius + pulseRing, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeRect(-e.radius - pulseRing, -e.radius - pulseRing, (e.radius + pulseRing) * 2, (e.radius + pulseRing) * 2);
 
-    // Outer Ground Hazard / Energy Circle
-    ctx.fillStyle = 'rgba(255, 215, 0, 0.08)';
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 1.3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 215, 0, 0.1)';
+    ctx.fillRect(-e.radius * 1.2, -e.radius * 1.2, e.radius * 2.4, e.radius * 2.4);
+
+    // Hazard Stripes on base perimeter
     ctx.strokeStyle = '#ffd700';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 1.3, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-e.radius * 1.2, -e.radius * 1.2, e.radius * 2.4, e.radius * 2.4);
 
-    // 2. Heavy Armored Octagonal Fortress Base
-    const sides = 8;
-    ctx.fillStyle = '#211309';
-    ctx.beginPath();
-    for (let i = 0; i < sides; i++) {
-      const angle = (i * 2 * Math.PI) / sides;
-      const rx = Math.cos(angle) * (e.radius * 0.95);
-      const ry = Math.sin(angle) * (e.radius * 0.95);
-      if (i === 0) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ffd700';
-    ctx.lineWidth = 3;
-    ctx.stroke();
+    // 2. Heavy 2.5D Octagonal Base Bunker (Pixel art blocks)
+    const baseW = Math.round(e.radius * 1.8);
+    const baseH = Math.round(e.radius * 1.6);
+    // Base Shadow / Outline
+    ctx.fillStyle = '#0f0704';
+    ctx.fillRect(-baseW / 2 - 2, -baseH / 2 - 2, baseW + 4, baseH + 4);
 
-    // Inner Golden Plating
-    ctx.fillStyle = '#3a200e';
-    ctx.beginPath();
-    for (let i = 0; i < sides; i++) {
-      const angle = (i * 2 * Math.PI) / sides + Math.PI / 8;
-      const rx = Math.cos(angle) * (e.radius * 0.7);
-      const ry = Math.sin(angle) * (e.radius * 0.7);
-      if (i === 0) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#ffb454';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    // Base Wall
+    ctx.fillStyle = '#2d140b';
+    ctx.fillRect(-baseW / 2, -baseH / 2, baseW, baseH);
 
-    // 3. Rotating Dual Heavy Artillery Barrels
-    const turretAngle = globalTime * 0.6;
+    // Top Platform plate
+    ctx.fillStyle = '#4a1e10';
+    ctx.fillRect(-baseW / 2 + 4, -baseH / 2 + 4, baseW - 8, baseH - 8);
+
+    // 3. Rotating Twin Heavy Cannon Turret (Pixelated)
     ctx.save();
-    ctx.rotate(turretAngle);
-    
-    // Barrel 1 & 2
-    ctx.fillStyle = '#180d07';
-    ctx.fillRect(8, -12, e.radius * 0.85, 7);
-    ctx.fillRect(8, 5, e.radius * 0.85, 7);
+    ctx.rotate(globalTime * 0.6);
 
-    // Barrel Gold Muzzle Emitters
+    // Cannon Barrels (Square pixel block barrels)
+    ctx.fillStyle = '#170a06'; // Barrel Outline
+    ctx.fillRect(4, -15, e.radius * 0.9 + 2, 10);
+    ctx.fillRect(4, 5, e.radius * 0.9 + 2, 10);
+
+    ctx.fillStyle = '#632514'; // Metal barrel body
+    ctx.fillRect(5, -14, e.radius * 0.9, 8);
+    ctx.fillRect(5, 6, e.radius * 0.9, 8);
+
+    // Gold Muzzle Tips
     ctx.fillStyle = '#ffd700';
-    ctx.fillRect(8 + e.radius * 0.65, -13, 8, 9);
-    ctx.fillRect(8 + e.radius * 0.65, 4, 8, 9);
+    ctx.fillRect(e.radius * 0.75, -14, 8, 8);
+    ctx.fillRect(e.radius * 0.75, 6, 8, 8);
 
-    // Energy Conduit Rails
-    ctx.fillStyle = '#ff9d42';
-    ctx.fillRect(10, -10, e.radius * 0.5, 3);
-    ctx.fillRect(10, 7, e.radius * 0.5, 3);
+    // Turret Center Box
+    ctx.fillStyle = '#140804';
+    ctx.fillRect(-18, -18, 36, 36);
+    ctx.fillStyle = '#87321a';
+    ctx.fillRect(-16, -16, 32, 32);
+
     ctx.restore();
 
-    // 4. Central Glowing Golden Reactor Core
-    const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 0.45);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.35, '#fff275');
-    grad.addColorStop(0.7, '#ffd700');
-    grad.addColorStop(1, '#ff7728');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.4 + pulse * 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // 4. Central Glowing Golden Reactor Core (Pixel block style)
+    const coreR = Math.round(e.radius * 0.35);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-coreR - 2, -coreR - 2, coreR * 2 + 4, coreR * 2 + 4);
+
+    ctx.fillStyle = pulse > 0 ? '#ffd700' : '#ff9d42';
+    ctx.fillRect(-coreR, -coreR, coreR * 2, coreR * 2);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-Math.floor(coreR / 2), -Math.floor(coreR / 2), coreR, coreR);
 
     // 5. Overhead Golden Objective Badge & Health/Shield Bars
     const barW = e.radius * 2.2;
@@ -452,22 +471,23 @@ export function drawProceduralEnemy(
 
     // Shield Bar (if any)
     if (e.shieldHp !== undefined && e.maxShieldHp !== undefined && e.shieldHp > 0) {
-      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-barW / 2 - 1, barY - 7, barW + 2, 6);
+      ctx.fillStyle = '#0984e3';
       ctx.fillRect(-barW / 2, barY - 6, barW, 4);
       ctx.fillStyle = '#5ce1e6';
       ctx.fillRect(-barW / 2, barY - 6, barW * (e.shieldHp / e.maxShieldHp), 4);
     }
 
     // Health Bar
-    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-barW / 2 - 1, barY - 1, barW + 2, 8);
+    ctx.fillStyle = '#551f0e';
     ctx.fillRect(-barW / 2, barY, barW, 6);
     ctx.fillStyle = '#ffd700';
     ctx.fillRect(-barW / 2, barY, barW * (e.hp / e.maxHp), 6);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-barW / 2, barY, barW, 6);
 
-    // Text Label: "OBJETIVO: CAÑÓN MARCIANO"
+    // Text Label: "🎯 CAÑÓN MARCIANO"
     ctx.fillStyle = '#ffd700';
     ctx.font = 'bold 10px monospace';
     ctx.textAlign = 'center';
@@ -476,127 +496,304 @@ export function drawProceduralEnemy(
     ctx.fillText('🎯 CAÑÓN MARCIANO', 0, barY - 10);
     ctx.shadowBlur = 0;
   } else if (e.type === 'drone') {
-    // Floating hovering drone with glowing thrusters
+    // Floating Recon/Combat Hover Drone (The Escapists mechanical flying eye / patrol drone)
     const hoverY = Math.sin(globalTime * 6) * 3;
     ctx.translate(0, hoverY);
 
-    // Drone Body
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ff4757';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // Square Drone Chassis (16x14 pixel box)
+    const dw = 16;
+    const dh = 14;
 
-    // Thruster glow
-    ctx.fillStyle = '#5ce1e6';
-    ctx.beginPath();
-    ctx.arc(0, e.radius * 0.6, 3 + Math.sin(globalTime * 15) * 1.5, 0, Math.PI * 2);
-    ctx.fill();
+    // Drop shadow
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-dw / 2 - 1, -dh / 2 - 1, dw + 2, dh + 2);
+
+    // Dark Metal Chassis
+    ctx.fillStyle = '#2c3e50';
+    ctx.fillRect(-dw / 2, -dh / 2, dw, dh);
+
+    // Red cybernetic sensor visor across front
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-dw / 2 + 2, -2, dw - 4, 6);
+    ctx.fillStyle = '#e74c3c';
+    ctx.fillRect(-dw / 2 + 3, -1, dw - 6, 4);
+    // Scanning LED blink
+    const scanX = Math.round(Math.sin(globalTime * 8) * 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(scanX - 1, -1, 3, 4);
+
+    // Side Rotor Blades / Wings (Pixelated)
+    ctx.fillStyle = '#7f8c8d';
+    ctx.fillRect(-dw / 2 - 6, -3, 6, 3);
+    ctx.fillRect(dw / 2, -3, 6, 3);
+
+    // Thruster Jet exhaust (Pixel fire)
+    const flameH = 3 + Math.floor((globalTime * 15) % 3) * 2;
+    ctx.fillStyle = '#3498db';
+    ctx.fillRect(-3, dh / 2, 6, flameH);
+    ctx.fillStyle = '#00ffff';
+    ctx.fillRect(-1, dh / 2, 2, flameH - 2);
+  } else if (e.type === 'soldier' || e.type === 'sniper') {
+    // --- HUMANOID ENEMY (The Escapists style Warden / Martian Prison Guard) ---
+    // Stepped walk cycle for soldiers with natural cadence
+    const stepPhase = isMoving ? Math.floor(walkCycle % 4) : 0;
+    const bobY = isMoving ? (stepPhase % 2 === 1 ? -1 : 0) : 0;
+
+    ctx.save();
+    ctx.translate(0, bobY);
+    ctx.scale(1.15, 1.15);
+
+    // Face direction
+    if (isFacingLeft) {
+      ctx.scale(-1, 1);
+    }
+
+    const isSniper = e.type === 'sniper';
+    const armorDark = isSniper ? '#1a0c1a' : '#230b0b'; // Outline / dark shadow
+    const armorMain = isSniper ? '#6b1d52' : '#8e1717'; // Main tunic / uniform
+    const visorColor = isSniper ? '#e056fd' : '#ff4757'; // Glowing eye slit
+
+    // 1. Legs & Boots (Stepped pixel walk cycle)
+    let leftLegY = 5;
+    let rightLegY = 5;
+    let leftLegX = -4;
+    let rightLegX = 1;
+
+    if (isMoving) {
+      if (stepPhase === 0) {
+        leftLegY = 3;
+        rightLegY = 6;
+      } else if (stepPhase === 1) {
+        leftLegY = 5;
+        rightLegY = 5;
+      } else if (stepPhase === 2) {
+        leftLegY = 6;
+        rightLegY = 3;
+      } else {
+        leftLegY = 5;
+        rightLegY = 5;
+      }
+    }
+
+    // Left Boot
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(leftLegX - 1, leftLegY - 1, 5, 9);
+    ctx.fillStyle = '#3d1212';
+    ctx.fillRect(leftLegX, leftLegY, 3, 5);
+    ctx.fillStyle = '#170606';
+    ctx.fillRect(leftLegX, leftLegY + 5, 4, 2); // Boot sole
+
+    // Right Boot
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(rightLegX - 1, rightLegY - 1, 5, 9);
+    ctx.fillStyle = '#3d1212';
+    ctx.fillRect(rightLegX, rightLegY, 3, 5);
+    ctx.fillStyle = '#170606';
+    ctx.fillRect(rightLegX, rightLegY + 5, 4, 2); // Boot sole
+
+    // 2. Torso & Armor Vest (Proportional athletic chest)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-6, -5, 12, 10);
+
+    // Uniform body
+    ctx.fillStyle = armorMain;
+    ctx.fillRect(-5, -4, 10, 8);
+
+    // Armor chestplate vest
+    ctx.fillStyle = armorDark;
+    ctx.fillRect(-4, -3, 8, 6);
+
+    // Cross-strap / belt buckle
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-5, 2, 10, 2);
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(-1, 2, 3, 2);
+
+    // 3. Head & Combat Helmet (8x8 proportioned helmet, eliminating bobblehead)
+    const eHeadW = 8;
+    const eHeadH = 8;
+    const eHeadX = -4;
+    const eHeadY = -13;
+
+    // Head outline
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(eHeadX - 1, eHeadY - 1, eHeadW + 2, eHeadH + 2);
+
+    // Combat Helmet (Covers top and back of head)
+    ctx.fillStyle = armorDark;
+    ctx.fillRect(eHeadX, eHeadY, eHeadW, eHeadH);
+
+    // Helmet rim / crest
+    ctx.fillStyle = armorMain;
+    ctx.fillRect(eHeadX, eHeadY, eHeadW, 3);
+
+    // Face plate (Dark Martian cyber-mask)
+    ctx.fillStyle = '#1c1c1c';
+    ctx.fillRect(eHeadX + 1, eHeadY + 3, eHeadW - 2, 4);
+
+    // Glowing Single Cyber Eye / Visor Slit
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(eHeadX + 3, eHeadY + 4, 3, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(eHeadX + 4, eHeadY + 4, 1, 1); // Eye glint
+
+    // 4. Weapon in Hand (Rifle or Sniper Beam Cannon)
+    if (isSniper) {
+      // Long barrel sniper rifle
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(2, -4, 15, 4);
+      ctx.fillStyle = '#2f3542';
+      ctx.fillRect(3, -3, 13, 2);
+      // Purple scope
+      ctx.fillStyle = '#e056fd';
+      ctx.fillRect(5, -6, 4, 2);
+    } else {
+      // Assault Blaster Carbine
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(2, -3, 10, 5);
+      ctx.fillStyle = '#333333';
+      ctx.fillRect(3, -2, 8, 3);
+      ctx.fillStyle = '#ff4757';
+      ctx.fillRect(9, -2, 2, 3);
+    }
+
+    ctx.restore();
+  } else if (e.type === 'tank') {
+    // --- HEAVY CYBER-TANK (The Escapists Heavy Juggernaut Enforcer) ---
+    // Massive blocky 2.5D mech suit
+    const bob = isMoving ? Math.sin(walkCycle * 0.5) * 1.5 : 0;
+    ctx.translate(0, bob);
+    ctx.scale(1.3, 1.3);
+
+    // Dual Heavy Tread / Foot Pounding Blocks
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-17, -13, 7, 26);
+    ctx.fillRect(10, -13, 7, 26);
+
+    ctx.fillStyle = '#2f3542';
+    ctx.fillRect(-16, -12, 5, 24);
+    ctx.fillRect(11, -12, 5, 24);
+
+    // Tread lines
+    ctx.fillStyle = '#000000';
+    for (let s = -10; s <= 10; s += 5) {
+      ctx.fillRect(-16, s, 5, 2);
+      ctx.fillRect(11, s, 5, 2);
+    }
+
+    // Heavy Plated Torso Body
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-11, -15, 22, 28);
+
+    ctx.fillStyle = '#7d1830';
+    ctx.fillRect(-10, -14, 20, 26);
+
+    // Heavy Golden/Steel Armor Brackets
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(-8, -12, 16, 4);
+    ctx.fillRect(-8, 6, 16, 4);
+
+    // Red Juggernaut Center Eye Visor
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-6, -4, 12, 6);
+    ctx.fillStyle = '#ff2d55';
+    ctx.fillRect(-5, -3, 10, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-1, -3, 3, 2);
+
+    // Twin Micro Cannons
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-13, -18, 4, 8);
+    ctx.fillRect(9, -18, 4, 8);
+    ctx.fillStyle = '#ff4757';
+    ctx.fillRect(-12, -19, 2, 2);
+    ctx.fillRect(10, -19, 2, 2);
   } else if (e.type === 'boss_behemoth') {
     // --- COLOSSAL CYBER-BEHEMOTH MK-X (CRÁTER CENTRAL BOSS) ---
+    // The Escapists High-Security Mega Warden Tank
     const bob = isMoving ? Math.sin(walkCycle * 0.4) * 2.5 : Math.sin(globalTime * 2.5) * 1.5;
     const pulse = 1 + Math.sin(globalTime * 4) * 0.12;
 
-    // 1. Pulsing Crimson Hazard Radar Halo & Targeting Crosshair on ground
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 45, 85, 0.22)';
-    ctx.beginPath();
-    ctx.arc(0, 0, (e.radius + 22) * pulse, 0, Math.PI * 2);
-    ctx.fill();
+    // 1. Ground Hazard Alert Box (Pixelated square brackets)
+    ctx.strokeStyle = 'rgba(255, 45, 85, 0.6)';
+    ctx.lineWidth = 3;
+    const boxSize = (e.radius + 14) * pulse;
+    ctx.strokeRect(-boxSize, -boxSize, boxSize * 2, boxSize * 2);
 
-    ctx.strokeStyle = 'rgba(255, 45, 85, 0.75)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, (e.radius + 12) * pulse, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Rotating Laser Crosshair Rings
+    // Rotating pixel crosshairs
     ctx.save();
     ctx.rotate(globalTime * 0.8);
     ctx.strokeStyle = '#ff2d55';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([12, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius + 32, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 4 Corner Target Brackets
-    for (let b = 0; b < 4; b++) {
-      ctx.save();
-      ctx.rotate((b * Math.PI) / 2);
-      ctx.strokeStyle = '#ffd700';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(e.radius + 26, -10);
-      ctx.lineTo(e.radius + 26, 10);
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.restore();
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-e.radius - 20, -e.radius - 20, (e.radius + 20) * 2, (e.radius + 20) * 2);
     ctx.restore();
 
     ctx.translate(0, bob);
 
-    // 2. Heavy Dual Track Assemblies (Front & Back treads)
-    ctx.fillStyle = '#0f0805';
-    ctx.fillRect(-e.radius - 8, -e.radius * 0.9, 14, e.radius * 1.8);
-    ctx.fillRect(e.radius - 6, -e.radius * 0.9, 14, e.radius * 1.8);
+    // 2. Colossal Heavy Dual Track Assemblies (Front & Back treads)
+    const trackW = 16;
+    const trackH = Math.round(e.radius * 2);
 
-    // Tread segment plates
-    ctx.strokeStyle = '#2e140c';
-    ctx.lineWidth = 1.5;
-    for (let step = -e.radius * 0.8; step < e.radius * 0.8; step += 14) {
-      ctx.beginPath();
-      ctx.moveTo(-e.radius - 8, step);
-      ctx.lineTo(-e.radius + 6, step);
-      ctx.moveTo(e.radius - 6, step);
-      ctx.lineTo(e.radius + 8, step);
-      ctx.stroke();
+    // Left Treads
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-e.radius - trackW - 2, -trackH / 2 - 2, trackW + 4, trackH + 4);
+    ctx.fillStyle = '#1e1e24';
+    ctx.fillRect(-e.radius - trackW, -trackH / 2, trackW, trackH);
+
+    // Right Treads
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(e.radius - 2, -trackH / 2 - 2, trackW + 4, trackH + 4);
+    ctx.fillStyle = '#1e1e24';
+    ctx.fillRect(e.radius, -trackH / 2, trackW, trackH);
+
+    // Tread Segment Grips
+    ctx.fillStyle = '#000000';
+    for (let step = -trackH / 2 + 4; step < trackH / 2; step += 12) {
+      ctx.fillRect(-e.radius - trackW, step, trackW, 4);
+      ctx.fillRect(e.radius, step, trackW, 4);
     }
 
-    // 3. Heavy Armored Titan Hull (Crimson, Black & Gold Trim)
-    ctx.fillStyle = '#260a0d';
-    ctx.beginPath();
-    ctx.roundRect(-e.radius * 0.85, -e.radius * 0.85, e.radius * 1.7, e.radius * 1.7, 8);
-    ctx.fill();
-    ctx.strokeStyle = '#ff2d55';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
+    // 3. Colossal Armored Titan Citadel Chassis (Crimson, Black & Gold Trim)
+    const hullW = Math.round(e.radius * 1.8);
+    const hullH = Math.round(e.radius * 1.7);
 
-    // Secondary Reinforced Armor Plates
-    ctx.fillStyle = '#401117';
-    ctx.beginPath();
-    ctx.roundRect(-e.radius * 0.65, -e.radius * 0.65, e.radius * 1.3, e.radius * 1.3, 6);
-    ctx.fill();
+    // Outer outline
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-hullW / 2 - 3, -hullH / 2 - 3, hullW + 6, hullH + 6);
+
+    // Main Citadel Armor
+    ctx.fillStyle = '#3d0a14';
+    ctx.fillRect(-hullW / 2, -hullH / 2, hullW, hullH);
+
+    // Reinforced Gold Armor Bevel Plates
+    ctx.fillStyle = '#5c1020';
+    ctx.fillRect(-hullW / 2 + 6, -hullH / 2 + 6, hullW - 12, hullH - 12);
+
     ctx.strokeStyle = '#ffd700';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeRect(-hullW / 2 + 6, -hullH / 2 + 6, hullW - 12, hullH - 12);
 
-    // 4. Dual Siege Heavy Cannons
-    ctx.fillStyle = '#140707';
-    ctx.fillRect(-18, -e.radius - 14, 10, 24);
-    ctx.fillRect(8, -e.radius - 14, 10, 24);
+    // 4. Dual Mega Siege Cannons
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-22, -e.radius - 22, 14, 30);
+    ctx.fillRect(8, -e.radius - 22, 14, 30);
+
     ctx.fillStyle = '#ff2d55';
-    ctx.fillRect(-16, -e.radius - 16, 6, 4);
-    ctx.fillRect(10, -e.radius - 16, 6, 4);
+    ctx.fillRect(-20, -e.radius - 26, 10, 6);
+    ctx.fillRect(10, -e.radius - 26, 10, 6);
 
-    // 5. Glowing Central Overcharged Dark Matter Reactor Core
-    const bossCoreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 0.42);
-    bossCoreGrad.addColorStop(0, '#ffffff');
-    bossCoreGrad.addColorStop(0.3, '#ff7675');
-    bossCoreGrad.addColorStop(0.7, '#ff2d55');
-    bossCoreGrad.addColorStop(1, '#2c0408');
-    ctx.fillStyle = bossCoreGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.4 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    // 5. Central Glowing Overcharged Dark Matter Core (Pixel diamond/square)
+    const bCoreSize = Math.round(e.radius * 0.42);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-bCoreSize - 2, -bCoreSize - 2, bCoreSize * 2 + 4, bCoreSize * 2 + 4);
 
-    // 6. OVERHEAD BOSS TARGET MARKER & EXTENDED HEALTH/SHIELD BARS
+    ctx.fillStyle = '#ff2d55';
+    ctx.fillRect(-bCoreSize, -bCoreSize, bCoreSize * 2, bCoreSize * 2);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-Math.floor(bCoreSize / 2), -Math.floor(bCoreSize / 2), bCoreSize, bCoreSize);
+
+    // 6. OVERHEAD BOSS TARGET MARKER & HEALTH/SHIELD BARS
     const barW = e.radius * 2.8;
     const barY = -e.radius - 28;
 
@@ -611,10 +808,10 @@ export function drawProceduralEnemy(
     ctx.fillText('▼', 0, barY - 26 + arrowBob);
     ctx.restore();
 
-    // B. Boss Tag: "⚠️ OBJETIVO: CIBER-BEHEMOTH MK-X [JEFE]"
+    // B. Boss Tag
     ctx.save();
     ctx.fillStyle = '#ff2d55';
-    ctx.font = "bold 11px 'Space Grotesk', monospace";
+    ctx.font = "bold 11px monospace";
     ctx.textAlign = 'center';
     ctx.shadowColor = '#000000';
     ctx.shadowBlur = 6;
@@ -624,8 +821,8 @@ export function drawProceduralEnemy(
     // C. Shield Bar (Cyan, if shield is active)
     if (e.shieldHp !== undefined && e.maxShieldHp !== undefined && e.shieldHp > 0) {
       const shieldRatio = Math.max(0, Math.min(1, e.shieldHp / e.maxShieldHp));
-      ctx.fillStyle = 'rgba(10, 6, 4, 0.85)';
-      ctx.fillRect(-barW / 2, barY - 7, barW, 5);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-barW / 2 - 1, barY - 8, barW + 2, 7);
       ctx.fillStyle = '#5ce1e6';
       ctx.fillRect(-barW / 2, barY - 7, barW * shieldRatio, 5);
       ctx.strokeStyle = '#ffffff';
@@ -635,12 +832,11 @@ export function drawProceduralEnemy(
 
     // D. Massive Crimson Boss Health Bar
     const hpRatio = Math.max(0, Math.min(1, e.hp / e.maxHp));
-    ctx.fillStyle = 'rgba(10, 6, 4, 0.9)';
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-barW / 2 - 1, barY - 1, barW + 2, 10);
+    ctx.fillStyle = '#400810';
     ctx.fillRect(-barW / 2, barY, barW, 8);
-    const hpGrad = ctx.createLinearGradient(-barW / 2, 0, barW / 2, 0);
-    hpGrad.addColorStop(0, '#ff4757');
-    hpGrad.addColorStop(1, '#ff2d55');
-    ctx.fillStyle = hpGrad;
+    ctx.fillStyle = '#ff2d55';
     ctx.fillRect(-barW / 2, barY, barW * hpRatio, 8);
     ctx.strokeStyle = '#ffd700';
     ctx.lineWidth = 1.5;
@@ -655,55 +851,9 @@ export function drawProceduralEnemy(
     ctx.shadowBlur = 3;
     ctx.fillText(`${Math.round(e.hp)} / ${e.maxHp} HP (${Math.round(hpRatio * 100)}%)`, 0, barY + 7);
     ctx.restore();
-  } else if (e.type === 'tank') {
-    // Heavy armored tank with treads / armored plates
-    const bob = isMoving ? Math.sin(walkCycle * 0.5) * 1.5 : 0;
-    ctx.translate(0, bob);
-
-    // Tread Left & Right
-    ctx.fillStyle = '#1c1511';
-    ctx.fillRect(-e.radius - 3, -e.radius * 0.8, 6, e.radius * 1.6);
-    ctx.fillRect(e.radius - 3, -e.radius * 0.8, 6, e.radius * 1.6);
-
-    // Main Heavy Hull
-    ctx.beginPath();
-    ctx.roundRect(-e.radius * 0.8, -e.radius * 0.8, e.radius * 1.6, e.radius * 1.6, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#ffd700';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else {
-    // Standard Biped Soldier / Infiltrator with walking legs
-    const bob = isMoving ? Math.abs(Math.sin(walkCycle)) * 2 : 0;
-    const tilt = isMoving ? Math.sin(walkCycle) * 0.1 : 0;
-
-    // Legs
-    if (isMoving) {
-      const leg1 = Math.sin(walkCycle) * 4;
-      const leg2 = Math.sin(walkCycle + Math.PI) * 4;
-      ctx.fillStyle = '#140c06';
-      ctx.fillRect(-5, e.radius * 0.4 + leg1, 3, 5);
-      ctx.fillRect(2, e.radius * 0.4 + leg2, 3, 5);
-    }
-
-    ctx.translate(0, -bob);
-    ctx.rotate(tilt);
-
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#1e1414';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Red eye sensor
-    ctx.fillStyle = '#ff4757';
-    ctx.beginPath();
-    ctx.arc(Math.cos(moveAngle) * 3, Math.sin(moveAngle) * 3, 3, 0, Math.PI * 2);
-    ctx.fill();
   }
 
-  // Rooted Status Effect
+  // Rooted Status Effect (The Escapists electric cage)
   if (e.isRooted) {
     ctx.strokeStyle = '#2ed573';
     ctx.lineWidth = 3;
@@ -714,18 +864,18 @@ export function drawProceduralEnemy(
   if (e.isMarkedByDrone) {
     ctx.strokeStyle = '#e056fd';
     ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius + 4, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeRect(-e.radius - 3, -e.radius - 3, e.radius * 2 + 6, e.radius * 2 + 6);
   }
 
   // Health Bar for tougher units (generator and boss have their own dedicated health displays)
   if (e.maxHp > 30 && e.type !== 'generator' && e.type !== 'boss_behemoth') {
-    const barW = e.radius * 2 + 10;
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    const barW = Math.round(e.radius * 2 + 10);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(-barW / 2 - 1, -e.radius - 11, barW + 2, 6);
+    ctx.fillStyle = '#c0392b';
     ctx.fillRect(-barW / 2, -e.radius - 10, barW, 4);
-    ctx.fillStyle = '#ff4757';
-    ctx.fillRect(-barW / 2, -e.radius - 10, barW * (e.hp / e.maxHp), 4);
+    ctx.fillStyle = '#e74c3c';
+    ctx.fillRect(-barW / 2, -e.radius - 10, Math.round(barW * (e.hp / e.maxHp)), 4);
   }
 
   ctx.restore();

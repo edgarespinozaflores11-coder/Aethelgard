@@ -3,6 +3,7 @@ import { CHARACTERS } from '../game/characters';
 import { CharacterDef } from '../types/game';
 import { ArrowLeft, Heart, Activity, Crosshair, Crown, Shield, Zap, Sparkles, ChevronRight, UserCheck } from 'lucide-react';
 import { sound } from '../game/audio';
+import { PixelCharacterAvatar } from '../game/PixelCharacterAvatar';
 
 interface SquadSelectProps {
   onBack: () => void;
@@ -165,11 +166,8 @@ export const SquadSelect: React.FC<SquadSelectProps> = ({ onBack, onConfirmSquad
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <div
-                      className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm text-black shadow-md shrink-0 ring-1 ring-white/20"
-                      style={{ backgroundColor: char.avatarColor }}
-                    >
-                      {char.name[0]}
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#0b0604] border border-[#382014] flex items-center justify-center shadow-md shrink-0 overflow-hidden">
+                      <PixelCharacterAvatar charDef={char} size={36} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-bold text-[11px] sm:text-xs truncate text-[#fdf3ec]">{char.name}</div>
@@ -223,11 +221,8 @@ export const SquadSelect: React.FC<SquadSelectProps> = ({ onBack, onConfirmSquad
                     )}
 
                     {/* Character Avatar */}
-                    <div
-                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center font-black text-sm sm:text-base text-black shadow-md my-0.5 ring-1 ring-black/50"
-                      style={{ backgroundColor: char.avatarColor }}
-                    >
-                      {char.name[0]}
+                    <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#0b0604] border border-[#382014] flex items-center justify-center shadow-md my-0.5 overflow-hidden">
+                      <PixelCharacterAvatar charDef={char} size={42} />
                     </div>
 
                     <div className="font-bold text-[11px] sm:text-xs truncate w-full text-[#fdf3ec]">{char.name}</div>
@@ -297,11 +292,8 @@ export const SquadSelect: React.FC<SquadSelectProps> = ({ onBack, onConfirmSquad
               {/* Header */}
               <div className="flex items-start justify-between pb-2 border-b border-[#241209]">
                 <div className="flex items-center gap-2.5">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-lg text-black shadow-lg ring-1 ring-white/10"
-                    style={{ backgroundColor: inspectedChar.avatarColor }}
-                  >
-                    {inspectedChar.name[0]}
+                  <div className="w-12 h-12 rounded-xl bg-[#0b0604] border border-[#382014] flex items-center justify-center shadow-lg overflow-hidden shrink-0">
+                    <PixelCharacterAvatar charDef={inspectedChar} size={46} />
                   </div>
                   <div>
                     <h2 className="text-xs sm:text-sm font-bold text-[#fdf3ec]">{inspectedChar.name}</h2>
