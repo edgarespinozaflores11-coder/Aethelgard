@@ -248,7 +248,9 @@ export const OnScreenControls: React.FC<OnScreenControlsProps> = ({
     }
   };
 
-  if (!config.enabled && !isEditing) return null;
+  if ((!config.enabled || engine.waitingForCoreSelection || engine.isGameOver || engine.isVictory) && !isEditing) {
+    return null;
+  }
 
   return (
     <div

@@ -84,13 +84,13 @@ export function drawProceduralCharacter({
     ctx.stroke();
   }
 
-  // Base positioning for humanoid character (Athletic tactical pixel proportions)
+  // Base positioning for humanoid character (The Escapists tactical pixel proportions)
   // Disable antialiasing smoothing for crisp pixel edges
   ctx.imageSmoothingEnabled = false;
 
   ctx.save();
   ctx.translate(Math.round(x), Math.round(y + bobY));
-  ctx.scale(1.25, 1.25);
+  ctx.scale(1.35, 1.35);
 
   // --- 2. LEGS & BOOTS (Natural, athletic tactical stride) ---
   let leftLegY = 5;
@@ -139,7 +139,7 @@ export function drawProceduralCharacter({
   ctx.fillStyle = bootsColor;
   ctx.fillRect(rightLegX, rightLegY + 5, 3, 2);
 
-  // --- 3. TORSO / TACTICAL UNIFORM (Proportional 12x10 chest with broad shoulders) ---
+  // --- 3. TORSO / TACTICAL UNIFORM (Classic The Escapists 12x10 chest with collar & pocket) ---
   const torsoW = 12;
   const torsoH = 10;
   const torsoX = -6;
@@ -172,10 +172,22 @@ export function drawProceduralCharacter({
     ctx.fillRect(torsoX + 4, torsoY + 5, 4, 2);
   }
 
+  // The Escapists Collar / Undershirt V-Neck
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(torsoX + 4, torsoY, 4, 2);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(torsoX + 5, torsoY + 1, 2, 1);
+
+  // The Escapists Inmate ID Patch / Guard Pocket
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(torsoX + (flip > 0 ? 7 : 2), torsoY + 3, 3, 3);
+  ctx.fillStyle = charDef.accentColor;
+  ctx.fillRect(torsoX + (flip > 0 ? 8 : 3), torsoY + 2, 2, 1); // Gold/accent clip
+
   // Belt / Utility Buckle
   ctx.fillStyle = '#0f1115';
   ctx.fillRect(torsoX, torsoY + torsoH - 2, torsoW, 2);
-  ctx.fillStyle = '#e0e0e0';
+  ctx.fillStyle = '#ffd700'; // Polished gold/brass buckle
   ctx.fillRect(-1, torsoY + torsoH - 2, 2, 2);
 
   // --- 4. BACKPACK / OXYGEN TANK ---
@@ -185,87 +197,217 @@ export function drawProceduralCharacter({
   ctx.fillStyle = charDef.accentColor;
   ctx.fillRect(packX, torsoY + 2, 2, 5);
 
-  // --- 5. HEAD / FACE (Sleek 8x8 proportioned head, no bobblehead) ---
-  const headW = 8;
-  const headH = 8;
-  const headX = -4;
-  const headY = torsoY - headH; // -5 - 8 = -13
+  // --- 5. HEAD / FACE (The Escapists 10x10 proportioned head with ears & expressive eyes) ---
+  const headW = 10;
+  const headH = 10;
+  const headX = -5;
+  const headY = torsoY - headH; // -5 - 10 = -15
+
+  // Skin Tone (Human peach / Martian alien tones)
+  let skinColor = '#ffcca4'; // classic light peach
+  let shadowSkinColor = '#e09873'; // ear and nose shadow
+  let eyeColor = '#1a1a1a';
+  let eyebrowColor = '#2c1810';
+
+  if (charDef.id === 'scott') {
+    skinColor = '#ffc09f';
+    shadowSkinColor = '#d98b68';
+    eyeColor = '#24140e';
+    eyebrowColor = '#3d2314';
+  } else if (charDef.id === 'valeria') {
+    skinColor = '#fed7c3';
+    shadowSkinColor = '#d69e85';
+    eyeColor = '#00cec9'; // Pierce cyan eyes
+    eyebrowColor = '#1f2937';
+  } else if (charDef.id === 'echo7') {
+    skinColor = '#b8c5d6'; // metallic cyber skin
+    shadowSkinColor = '#8a99ad';
+    eyeColor = '#2d3436';
+    eyebrowColor = '#111827';
+  } else if (charDef.id === 'kaelen') {
+    skinColor = '#7bc676'; // martian forest green
+    shadowSkinColor = '#52964e';
+    eyeColor = '#10ac84'; // emerald
+    eyebrowColor = '#1b4332';
+  } else if (charDef.id === 'nari') {
+    skinColor = '#68d8d6'; // ethereal cyan martian
+    shadowSkinColor = '#3da5a3';
+    eyeColor = '#6c5ce7'; // luminous violet
+    eyebrowColor = '#0f4c5c';
+  }
+
+  // Signature The Escapists Ears (1x3 px lobes extending on each side of the head)
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(headX - 2, headY + 4, 2, 4); // Left ear outline
+  ctx.fillRect(headX + headW, headY + 4, 2, 4); // Right ear outline
+  ctx.fillStyle = shadowSkinColor;
+  ctx.fillRect(headX - 1, headY + 4, 1, 3); // Left ear
+  ctx.fillRect(headX + headW, headY + 4, 1, 3); // Right ear
 
   // Head Dark Pixel Outline
   ctx.fillStyle = '#000000';
   ctx.fillRect(headX - 1, headY - 1, headW + 2, headH + 2);
 
-  // Skin Tone (Human peach / Martian alien tones)
-  let skinColor = '#ffcca4'; // classic light peach
-  let eyeColor = '#1a1a1a';
-  if (charDef.id === 'scott') skinColor = '#ffc09f';
-  if (charDef.id === 'valeria') skinColor = '#fed7c3';
-  if (charDef.id === 'echo7') skinColor = '#a8b5c4'; // metallic cyborg skin
-  if (charDef.id === 'kaelen') skinColor = '#7bc676'; // martian forest green
-  if (charDef.id === 'nari') skinColor = '#68d8d6'; // ethereal cyan martian
-
+  // Face base skin fill
   ctx.fillStyle = skinColor;
   ctx.fillRect(headX, headY, headW, headH);
 
-  // --- HAIR / HELMET / HOOD ---
+  // --- HAIR / HELMET / CAPS (Classic The Escapists style headwear) ---
   if (charDef.id === 'scott') {
-    // Tactical Cap & Brown Military Crew Cut
-    ctx.fillStyle = '#2c3440'; // Cap
-    ctx.fillRect(headX, headY, headW, 3);
-    ctx.fillStyle = '#ff9d42'; // Cap badge
-    ctx.fillRect(headX + (flip > 0 ? 4 : 1), headY, 2, 2);
-    // Cap Visor sticking out in facing direction
-    ctx.fillStyle = '#1c222b';
-    ctx.fillRect(flip > 0 ? headX + headW : headX - 2, headY + 2, 2, 1);
-    // Sideburns
-    ctx.fillStyle = '#4a2c11';
-    ctx.fillRect(flip > 0 ? headX : headX + headW - 1, headY + 3, 1, 3);
-  } else if (charDef.id === 'valeria') {
-    // Exo-Paladin Armored Helmet with glowing cyan visor slit
-    ctx.fillStyle = '#374151';
+    // Escapists Guard / Captain Peaked Cap
+    ctx.fillStyle = '#1e272e'; // Cap Crown
     ctx.fillRect(headX, headY, headW, 4);
-    // Visor slit
+    ctx.fillStyle = '#2f3640'; // Cap Crown highlight
+    ctx.fillRect(headX + 1, headY + 1, headW - 2, 2);
+
+    // Gold Guard Badge / Star on Cap
+    ctx.fillStyle = '#ffd700';
+    ctx.fillRect(headX + (flip > 0 ? 5 : 3), headY + 1, 2, 2);
+
+    // Cap Visor / Brim (protrudes in look direction)
+    ctx.fillStyle = '#0f141a';
+    ctx.fillRect(flip > 0 ? headX + 3 : headX - 1, headY + 3, headW - 2, 1);
+    ctx.fillRect(flip > 0 ? headX + headW : headX - 2, headY + 3, 2, 1);
+
+    // Brown Sideburns and crewcut bangs
+    ctx.fillStyle = '#4a2c11';
+    ctx.fillRect(headX, headY + 4, 1, 3);
+    ctx.fillRect(headX + headW - 1, headY + 4, 1, 3);
+  } else if (charDef.id === 'valeria') {
+    // Exo-Paladin Armored Helmet (Open faceplate with heavy brow, cheek guards & cyan crest)
+    ctx.fillStyle = '#374151'; // Armored helm crown
+    ctx.fillRect(headX, headY, headW, 4);
+    // Glowing cyan visor crest
     ctx.fillStyle = '#5ce1e6';
-    ctx.fillRect(headX + (flip > 0 ? 2 : 1), headY + 3, headW - 3, 2);
-  } else if (charDef.id === 'echo7') {
-    // Cyborg Headgear / Cybernetic Monocle
+    ctx.fillRect(headX + 1, headY + 1, headW - 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(headX + 3, headY + 1, 4, 1);
+
+    // Cheek guards / temple armor
     ctx.fillStyle = '#1f2937';
+    ctx.fillRect(headX, headY + 4, 1, 4);
+    ctx.fillRect(headX + headW - 1, headY + 4, 1, 4);
+    // Jaw Rebreather
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(headX + 3, headY + headH - 2, 4, 2);
+  } else if (charDef.id === 'echo7') {
+    // Cyborg Inmate: Half-shaved hair, titanium cranial plate
+    ctx.fillStyle = '#1f2937'; // Shaved hair top
     ctx.fillRect(headX, headY, headW, 3);
-    // Glowing magenta cybernetic ocular eye
-    ctx.fillStyle = '#e056fd';
-    ctx.fillRect(flip > 0 ? headX + 4 : headX + 2, headY + 3, 2, 2);
+
+    // Titanium plate on side
+    ctx.fillStyle = '#718093';
+    ctx.fillRect(flip > 0 ? headX + 5 : headX, headY + 3, 5, 4);
+    // Antenna / Comm on cyber ear
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(flip > 0 ? headX + headW : headX - 2, headY + 1, 1, 4);
+    ctx.fillStyle = '#ff4757'; // Red antenna LED
+    ctx.fillRect(flip > 0 ? headX + headW : headX - 2, headY, 1, 1);
   } else if (charDef.id === 'kaelen') {
-    // Wild Bramble Thorns / Leafy Native Hair
+    // Wild Bramble Thorns / Leafy Messy Hair
     ctx.fillStyle = '#1e3f20';
     ctx.fillRect(headX, headY, headW, 4);
-    // Hanging thorn fringe
+    // Hanging thorn bangs over forehead
     ctx.fillStyle = '#2ed573';
     ctx.fillRect(headX + 1, headY + 3, 2, 2);
-    ctx.fillRect(headX + 5, headY + 3, 2, 2);
+    ctx.fillRect(headX + 4, headY + 2, 2, 2);
+    ctx.fillRect(headX + 7, headY + 3, 2, 2);
+    // Wild hair sides
+    ctx.fillStyle = '#1e3f20';
+    ctx.fillRect(headX, headY + 4, 1, 3);
+    ctx.fillRect(headX + headW - 1, headY + 4, 1, 3);
   } else if (charDef.id === 'nari') {
-    // Luminous Crystal Headband & Silken Native Hair
-    ctx.fillStyle = '#0f4c5c';
+    // Silken midnight blue flowing hair
+    ctx.fillStyle = '#0c2461';
     ctx.fillRect(headX, headY, headW, 4);
-    // Bioluminescent crystal tiara
-    ctx.fillStyle = '#48dbfb';
-    ctx.fillRect(headX + 2, headY + 1, headW - 4, 1);
-  }
-
-  // --- RETRO EYES (Subtle, expressive pixel eyes) ---
-  if (charDef.id !== 'valeria') { // Valeria has full visor
-    const eyeX = flip > 0 ? headX + 4 : headX + 2;
-    const eyeY = headY + 4;
-
-    // Pupil
-    ctx.fillStyle = eyeColor;
-    ctx.fillRect(eyeX, eyeY, 1, 2);
-
-    // White eye shine
+    ctx.fillRect(headX, headY + 4, 1, 4);
+    ctx.fillRect(headX + headW - 1, headY + 4, 1, 4);
+    // Forehead Crystalline Tiara
+    ctx.fillStyle = '#00d2d3';
+    ctx.fillRect(headX + 2, headY + 1, headW - 4, 2);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(eyeX, eyeY, 1, 1);
+    ctx.fillRect(headX + 4, headY + 1, 2, 1); // Sparkling crystal gem
   }
 
-  // --- 6. ARMS AND WEAPON (Swinging arms & sleek pixel guns) ---
+  // --- THE ESCAPISTS AUTHENTIC EYES & FACIAL EXPRESSION ---
+  // In The Escapists, characters have TWO distinct bold, expressive eyes (2x3 or 2x2 blocks)
+  // Eye coordinates inside the 10x10 face:
+  const eye1X = headX + 2; // Far eye
+  const eye2X = headX + 6; // Near eye
+  const eyeY = headY + 5;  // Vertical eye row
+
+  // Eyebrows (Determined warrior angle)
+  ctx.fillStyle = eyebrowColor;
+  ctx.fillRect(eye1X, eyeY - 1, 2, 1);
+  ctx.fillRect(eye2X, eyeY - 1, 2, 1);
+
+  // Eye Tracking (Pupils shift based on aim angle)
+  const lookDirX = Math.cos(aimAngle);
+  const lookDirY = Math.sin(aimAngle);
+  const pupilShiftX = flip > 0 ? (lookDirX > 0.3 ? 1 : 0) : (lookDirX < -0.3 ? 0 : 1);
+  const pupilShiftY = lookDirY > 0.35 ? 1 : (lookDirY < -0.35 ? 0 : 0);
+
+  if (charDef.id === 'echo7') {
+    // Echo-7: Left eye is human, right eye is glowing magenta cyber-reticle
+    // Eye 1 (Human Eye)
+    ctx.fillStyle = '#ffffff'; // Sclera
+    ctx.fillRect(eye1X, eyeY, 2, 3);
+    ctx.fillStyle = eyeColor; // Pupil
+    ctx.fillRect(eye1X + pupilShiftX, eyeY + pupilShiftY, 1, 2);
+    ctx.fillStyle = '#ffffff'; // Glint
+    ctx.fillRect(eye1X + pupilShiftX, eyeY + pupilShiftY, 1, 1);
+
+    // Eye 2 (Cybernetic Optic Sensor)
+    ctx.fillStyle = '#000000'; // Sensor bezel
+    ctx.fillRect(eye2X - 1, eyeY - 1, 4, 4);
+    ctx.fillStyle = '#e056fd'; // Glowing magenta sensor
+    ctx.fillRect(eye2X, eyeY, 2, 2);
+    ctx.fillStyle = '#ffffff'; // Optical core
+    ctx.fillRect(eye2X + 1, eyeY, 1, 1);
+  } else {
+    // Standard heroes: Two full The Escapists eyes with sclera, iris & glint!
+    // Eye 1 (Far eye)
+    ctx.fillStyle = '#ffffff'; // Pure white sclera
+    ctx.fillRect(eye1X, eyeY, 2, 3);
+    ctx.fillStyle = eyeColor; // Dark pupil
+    ctx.fillRect(eye1X + pupilShiftX, eyeY + pupilShiftY, 1, 2);
+    ctx.fillStyle = '#ffffff'; // Catchlight sparkle
+    ctx.fillRect(eye1X + pupilShiftX, eyeY + pupilShiftY, 1, 1);
+
+    // Eye 2 (Near eye)
+    ctx.fillStyle = '#ffffff'; // Pure white sclera
+    ctx.fillRect(eye2X, eyeY, 2, 3);
+    ctx.fillStyle = eyeColor; // Dark pupil
+    ctx.fillRect(eye2X + pupilShiftX, eyeY + pupilShiftY, 1, 2);
+    ctx.fillStyle = '#ffffff'; // Catchlight sparkle
+    ctx.fillRect(eye2X + pupilShiftX, eyeY + pupilShiftY, 1, 1);
+  }
+
+  // Nose (Subtle central pixel in Escapists style)
+  ctx.fillStyle = shadowSkinColor;
+  ctx.fillRect(headX + 4, eyeY + 2, 2, 1);
+
+  // Kaelen Tribal Cheek Markings (The Escapists Inmate/Tribal war paint)
+  if (charDef.id === 'kaelen') {
+    ctx.fillStyle = '#ff4757';
+    ctx.fillRect(eye1X - 1, eyeY + 3, 2, 1);
+    ctx.fillRect(eye2X + 1, eyeY + 3, 2, 1);
+  }
+
+  // Nari Bioluminescent Cheek Sparkles
+  if (charDef.id === 'nari') {
+    ctx.fillStyle = '#55efc4';
+    ctx.fillRect(eye1X - 1, eyeY + 3, 1, 1);
+    ctx.fillRect(eye2X + 2, eyeY + 3, 1, 1);
+  }
+
+  // Mouth (The Escapists expressive mouth line)
+  if (charDef.id !== 'valeria') { // Valeria has jaw rebreather
+    ctx.fillStyle = '#8b4513';
+    ctx.fillRect(headX + 3, headY + 8, 3, 1);
+  }
+
+  // --- 6. ARMS AND WEAPON (Swinging arms, Escapists fists & pixel guns) ---
   ctx.restore(); // Restore to character center (x, y)
 
   ctx.save();
@@ -279,11 +421,13 @@ export function drawProceduralCharacter({
 
   ctx.rotate(aimAngle);
 
-  // Left Arm (Back arm holding barrel/stock)
+  // Left Arm (Back arm with uniform sleeve and clenched fist)
   ctx.fillStyle = '#000000';
-  ctx.fillRect(0, -4, 5, 3);
-  ctx.fillStyle = charDef.avatarColor;
-  ctx.fillRect(1, -3, 3, 2);
+  ctx.fillRect(-1, -5, 6, 4); // Arm outline
+  ctx.fillStyle = charDef.avatarColor; // Sleeve
+  ctx.fillRect(0, -4, 4, 2);
+  ctx.fillStyle = skinColor; // Fleshy fist holding barrel
+  ctx.fillRect(3, -4, 2, 2);
 
   // Weapon Sprite (Pixelated weapon)
   const isSniper = charDef.role === 'Explorador';
@@ -307,11 +451,13 @@ export function drawProceduralCharacter({
   ctx.fillStyle = '#636e72';
   ctx.fillRect(4 + gunLen - 2, -gunH / 2, 2, gunH);
 
-  // Right Arm (Front hand gripping trigger)
+  // Right Arm (Front hand with sleeve and fleshy Escapists fist gripping trigger)
   ctx.fillStyle = '#000000';
-  ctx.fillRect(2, 1, 4, 3);
-  ctx.fillStyle = skinColor;
-  ctx.fillRect(3, 1, 2, 2);
+  ctx.fillRect(1, 0, 6, 4); // Outline
+  ctx.fillStyle = charDef.avatarColor; // Sleeve
+  ctx.fillRect(1, 1, 3, 2);
+  ctx.fillStyle = skinColor; // Fleshy fist
+  ctx.fillRect(3, 1, 3, 2);
 
   // Muzzle flash on recoil
   if (recoil > 0.4) {
@@ -367,6 +513,9 @@ export function drawProceduralEnemy(
     flashTimer: number;
     shieldHp?: number;
     maxShieldHp?: number;
+    rotation?: number;
+    fireTimer?: number;
+    fireCooldown?: number;
   },
   globalTime: number,
   _perspective3D: boolean = true
@@ -386,8 +535,11 @@ export function drawProceduralEnemy(
   const speed = Math.hypot(e.vx, e.vy);
   const isMoving = speed > 5;
   const walkCycle = globalTime * 6;
-  const moveAngle = Math.atan2(e.vy, e.vx);
-  const isFacingLeft = Math.cos(moveAngle) < -0.1;
+
+  // Aiming angle towards target or movement:
+  // e.rotation holds the exact direction towards the player / target entity
+  const aimAngle = e.rotation !== undefined ? e.rotation : (isMoving ? Math.atan2(e.vy, e.vx) : 0);
+  const isFacingLeft = Math.cos(aimAngle) < -0.01;
 
   // Solid Retro Flat Shadow (The Escapists style)
   ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
@@ -428,9 +580,10 @@ export function drawProceduralEnemy(
     ctx.fillStyle = '#4a1e10';
     ctx.fillRect(-baseW / 2 + 4, -baseH / 2 + 4, baseW - 8, baseH - 8);
 
-    // 3. Rotating Twin Heavy Cannon Turret (Pixelated)
+    // 3. Rotating Twin Heavy Cannon Turret (Pixelated, aimed at target)
     ctx.save();
-    ctx.rotate(globalTime * 0.6);
+    const cannonRot = e.rotation !== undefined ? e.rotation : globalTime * 0.6;
+    ctx.rotate(cannonRot);
 
     // Cannon Barrels (Square pixel block barrels)
     ctx.fillStyle = '#170a06'; // Barrel Outline
@@ -609,53 +762,120 @@ export function drawProceduralEnemy(
     ctx.fillStyle = '#ffd700';
     ctx.fillRect(-1, 2, 3, 2);
 
-    // 3. Head & Combat Helmet (8x8 proportioned helmet, eliminating bobblehead)
-    const eHeadW = 8;
-    const eHeadH = 8;
-    const eHeadX = -4;
-    const eHeadY = -13;
+    // 3. Head & Combat Helmet (The Escapists 10x10 proportioned helmet with ears & dual tactical eyes)
+    const eHeadW = 10;
+    const eHeadH = 10;
+    const eHeadX = -5;
+    const eHeadY = -15;
+
+    // Tactical Helmet Ear Cups / Radio Headset (The Escapists ears)
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(eHeadX - 2, eHeadY + 4, 2, 4);
+    ctx.fillRect(eHeadX + eHeadW, eHeadY + 4, 2, 4);
+    ctx.fillStyle = armorDark;
+    ctx.fillRect(eHeadX - 1, eHeadY + 4, 1, 3);
+    ctx.fillRect(eHeadX + eHeadW, eHeadY + 4, 1, 3);
+
+    // Radio Comm Antenna
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(eHeadX - 2, eHeadY, 1, 5);
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(eHeadX - 2, eHeadY - 1, 1, 1);
 
     // Head outline
     ctx.fillStyle = '#000000';
     ctx.fillRect(eHeadX - 1, eHeadY - 1, eHeadW + 2, eHeadH + 2);
 
-    // Combat Helmet (Covers top and back of head)
+    // Combat Helmet (Covers top and sides)
     ctx.fillStyle = armorDark;
     ctx.fillRect(eHeadX, eHeadY, eHeadW, eHeadH);
 
-    // Helmet rim / crest
+    // Helmet Front Brow / Visor Rim
     ctx.fillStyle = armorMain;
-    ctx.fillRect(eHeadX, eHeadY, eHeadW, 3);
-
-    // Face plate (Dark Martian cyber-mask)
-    ctx.fillStyle = '#1c1c1c';
-    ctx.fillRect(eHeadX + 1, eHeadY + 3, eHeadW - 2, 4);
-
-    // Glowing Single Cyber Eye / Visor Slit
-    ctx.fillStyle = visorColor;
-    ctx.fillRect(eHeadX + 3, eHeadY + 4, 3, 2);
+    ctx.fillRect(eHeadX, eHeadY, eHeadW, 4);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(eHeadX + 4, eHeadY + 4, 1, 1); // Eye glint
+    ctx.fillRect(eHeadX + 2, eHeadY + 1, 3, 1); // Helmet metallic glint
 
-    // 4. Weapon in Hand (Rifle or Sniper Beam Cannon)
+    // Face Plate / Rebreather
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(eHeadX + 1, eHeadY + 4, eHeadW - 2, 5);
+
+    // The Escapists Dual Glowing Tactical Eyes (2x2 pixel eyes with white centers)
+    const eEye1X = eHeadX + 2;
+    const eEye2X = eHeadX + 6;
+    const eEyeY = eHeadY + 5;
+
+    // Tactical eye tracking towards target
+    const aimDirX = Math.cos(aimAngle);
+    const aimDirY = Math.sin(aimAngle);
+    const localForwardX = isFacingLeft ? -aimDirX : aimDirX;
+    const pupilShiftX = localForwardX > 0.2 ? 1 : 0;
+    const pupilShiftY = aimDirY > 0.35 ? 1 : (aimDirY < -0.35 ? -1 : 0);
+
+    // Eye 1
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(eEye1X, eEyeY, 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(eEye1X + pupilShiftX, eEyeY + pupilShiftY, 1, 1);
+
+    // Eye 2
+    ctx.fillStyle = visorColor;
+    ctx.fillRect(eEye2X, eEyeY, 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(eEye2X + pupilShiftX, eEyeY + pupilShiftY, 1, 1);
+
+    // Jaw / Chinstrap
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(eHeadX + 2, eHeadY + eHeadH - 1, eHeadW - 4, 1);
+
+    // 4. Weapon in Hand (Dynamically oriented towards target, in hands)
+    const localAimAngle = Math.atan2(aimDirY, localForwardX);
+    const clampedAim = Math.max(-Math.PI * 0.45, Math.min(Math.PI * 0.45, localAimAngle));
+
+    ctx.save();
+    ctx.translate(1, -1); // Shoulder / weapon mount pivot
+    ctx.rotate(clampedAim);
+
     if (isSniper) {
       // Long barrel sniper rifle
       ctx.fillStyle = '#000000';
-      ctx.fillRect(2, -4, 15, 4);
+      ctx.fillRect(0, -3, 17, 4);
       ctx.fillStyle = '#2f3542';
-      ctx.fillRect(3, -3, 13, 2);
+      ctx.fillRect(1, -2, 15, 2);
       // Purple scope
       ctx.fillStyle = '#e056fd';
-      ctx.fillRect(5, -6, 4, 2);
+      ctx.fillRect(4, -5, 4, 2);
+      // Gloved hands gripping rifle
+      ctx.fillStyle = '#1e272e';
+      ctx.fillRect(0, -1, 3, 3);
+      ctx.fillRect(4, 0, 3, 2);
+      // Laser diode tip
+      ctx.fillStyle = '#e056fd';
+      ctx.fillRect(16, -2, 2, 2);
     } else {
       // Assault Blaster Carbine
       ctx.fillStyle = '#000000';
-      ctx.fillRect(2, -3, 10, 5);
+      ctx.fillRect(0, -2, 11, 5);
       ctx.fillStyle = '#333333';
-      ctx.fillRect(3, -2, 8, 3);
+      ctx.fillRect(1, -1, 9, 3);
       ctx.fillStyle = '#ff4757';
-      ctx.fillRect(9, -2, 2, 3);
+      ctx.fillRect(7, -1, 2, 3);
+      // Gloved hands gripping carbine
+      ctx.fillStyle = '#1e272e';
+      ctx.fillRect(0, 0, 3, 3);
+      ctx.fillRect(4, 1, 3, 2);
     }
+
+    // Muzzle flash when firing (fireTimer close to fireCooldown)
+    if (e.fireTimer !== undefined && e.fireCooldown !== undefined && e.fireTimer > e.fireCooldown - 120) {
+      const flashX = isSniper ? 18 : 12;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(flashX, -2, 3, 3);
+      ctx.fillStyle = isSniper ? '#e056fd' : '#ff4757';
+      ctx.fillRect(flashX + 1, -3, 3, 5);
+    }
+
+    ctx.restore();
 
     ctx.restore();
   } else if (e.type === 'tank') {

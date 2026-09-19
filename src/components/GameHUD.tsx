@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CHARACTERS } from '../game/characters';
 import { TacticalOrder } from '../types/game';
-import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders } from 'lucide-react';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders, Eye, MapPin, CheckCircle2 } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 import { PixelCharacterAvatar } from '../game/PixelCharacterAvatar';
@@ -23,6 +23,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenControlSettings
 }) => {
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [previewedCoreId, setPreviewedCoreId] = useState<string | null>(null);
   // Auto-open tutorial only ONCE on the very first play session
   const [isFirstTime, setIsFirstTime] = useState<boolean>(() => {
     const seen = localStorage.getItem('sinergia_tutorial_seen');
@@ -620,63 +621,168 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Core Selection Modal in Defense Missions */}
       {engine.mission.type === 'defense' && engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
-        <div className="absolute inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center pointer-events-auto p-2 sm:p-4 z-40">
-          <div className="w-full max-w-lg bg-gradient-to-b from-[#1f1008] to-[#120804] border-2 border-[#ff7728] rounded-2xl p-3 sm:p-4 shadow-[0_0_40px_rgba(255,119,40,0.3)] flex flex-col items-center text-center">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#ff7728]/20 border border-[#ff7728] flex items-center justify-center text-[#ff9d42] mb-1.5 sm:mb-2">
-              <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
-            </div>
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center pointer-events-auto p-3 sm:p-5 z-50 select-none animate-in fade-in duration-200">
+          <div className="w-full max-w-2xl bg-gradient-to-b from-[#1c0d06]/95 via-[#120703]/95 to-[#0a0402]/95 border-2 border-[#ff7728] rounded-2xl p-4 sm:p-6 shadow-[0_0_50px_rgba(255,119,40,0.35)] flex flex-col items-center text-center">
             
-            <h2 className="text-sm sm:text-lg font-black font-mono tracking-wider text-[#ffb454] uppercase">
-              SELECCIONA EL NÚCLEO A DEFENDER
-            </h2>
-            <p className="text-[10px] sm:text-xs text-[#c9a78f] mt-0.5 mb-3 max-w-md">
-              Al elegirlo, se marcará en <strong className="text-[#ffd700]">color dorado</strong> y tendrás <strong className="text-[#ffd700]">25 segundos de preparación</strong> antes de que aparezcan los enemigos.
-            </p>
+            {/* Header */}
+            <div className="flex items-center gap-2 sm:gap-3 mb-2">
+              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#ff7728]/20 border border-[#ff7728] flex items-center justify-center text-[#ff9d42] shadow-[0_0_15px_rgba(255,119,40,0.4)]">
+                <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
+              </div>
+              <div className="text-left">
+                <h2 className="text-base sm:text-lg font-black font-mono tracking-wider text-[#ffb454] uppercase">
+                  SELECCIONA EL NÚCLEO A DEFENDER
+                </h2>
+                <p className="text-[10px] sm:text-xs text-[#c9a78f]">
+                  Haz clic en <strong className="text-[#ffd700]">Ver en mapa</strong> para enfocar la cámara en cada sector antes de decidir.
+                </p>
+              </div>
+            </div>
 
-            <div className="w-full grid grid-cols-3 gap-2">
+            {/* Preview Status Banner */}
+            {previewedCoreId && (
+              <div className="w-full mb-3 py-1.5 px-3 bg-[#ff7728]/15 border border-[#ff9d42]/60 rounded-xl flex items-center justify-between text-[11px] font-mono text-[#ffb454]">
+                <div className="flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 animate-pulse text-[#ffd700]" />
+                  <span>
+                    Enfocando cámara en: <strong className="text-white">{engine.cores.find(c => c.id === previewedCoreId)?.name}</strong>
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    setPreviewedCoreId(null);
+                    engine.previewCore(null);
+                  }}
+                  className="text-[10px] px-2 py-0.5 bg-[#2a140b] hover:bg-[#3d1d0e] border border-[#ff7728]/50 rounded text-[#ffd700] cursor-pointer transition-colors"
+                >
+                  Volver al jugador
+                </button>
+              </div>
+            )}
+
+            {/* Cores Grid */}
+            <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-3 my-1">
               {engine.cores.map((core) => {
                 const isDefended = core.isDefended;
                 const isDestroyed = core.hp <= 0;
+                const isPreviewing = previewedCoreId === core.id;
+                const distM = Math.round(Math.hypot(core.x - engine.playerPos.x, core.y - engine.playerPos.y) / 15);
+                const hpPercent = Math.max(0, Math.min(100, (core.hp / core.maxHp) * 100));
 
                 return (
-                  <button
+                  <div
                     key={core.id}
-                    disabled={isDefended || isDestroyed}
-                    onClick={() => {
-                      engine.selectCoreToDefend(core.id);
+                    onMouseEnter={() => {
+                      if (!isDefended && !isDestroyed) {
+                        setPreviewedCoreId(core.id);
+                        engine.previewCore(core.id);
+                      }
                     }}
-                    className={`p-2 sm:p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                    className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all ${
                       isDefended
-                        ? 'bg-[#0f2414] border-[#2ed573]/50 opacity-80 cursor-not-allowed'
+                        ? 'bg-[#0a1f11]/90 border-[#2ed573]/60 opacity-85'
                         : isDestroyed
-                        ? 'bg-[#290d0e] border-[#ff4757]/40 opacity-50 cursor-not-allowed'
-                        : 'bg-[#24130b] hover:bg-[#381c10] border-[#ff7728] hover:border-[#ffd700] hover:shadow-[0_0_15px_rgba(255,215,0,0.3)] shadow-md cursor-pointer hover:scale-[1.02] active:scale-95'
+                        ? 'bg-[#290d0e]/90 border-[#ff4757]/40 opacity-60'
+                        : isPreviewing
+                        ? 'bg-[#2b140a] border-[#ffd700] shadow-[0_0_20px_rgba(255,215,0,0.35)] scale-[1.02]'
+                        : 'bg-[#1e0e07] hover:bg-[#2a140a] border-[#ff7728]/70 hover:border-[#ffd700] shadow-md'
                     }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between mb-0.5">
-                        <span className="text-[8px] sm:text-[9px] font-mono text-[#a3846f]">SEC {core.sectorIndex}</span>
-                        {isDefended && <span className="text-[8px] sm:text-[9px] font-bold text-[#2ed573]">✓ OK</span>}
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-[#ffb454] border border-[#ff7728]/30">
+                          SECTOR {core.sectorIndex}
+                        </span>
+                        {isDefended ? (
+                          <span className="text-[9px] font-bold text-[#2ed573] flex items-center gap-0.5 font-mono">
+                            <CheckCircle2 className="w-3 h-3" /> SALVADO
+                          </span>
+                        ) : isDestroyed ? (
+                          <span className="text-[9px] font-bold text-[#ff4757] font-mono">
+                            ✕ CAÍDO
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-mono text-[#a3846f] flex items-center gap-0.5">
+                            <MapPin className="w-2.5 h-2.5 text-[#ff9d42]" /> {distM}m
+                          </span>
+                        )}
                       </div>
-                      <div className="font-bold text-[11px] sm:text-xs text-[#fdf3ec] font-mono truncate">{core.name}</div>
+
+                      <div className="font-bold text-xs sm:text-sm text-[#fdf3ec] font-mono truncate">
+                        {core.name}
+                      </div>
+
+                      {/* Health bar */}
+                      <div className="mt-2">
+                        <div className="flex items-center justify-between text-[9px] font-mono text-[#c9a78f] mb-0.5">
+                          <span>Salud:</span>
+                          <span className={core.hp > 150 ? 'text-[#2ed573] font-bold' : 'text-[#ff4757] font-bold'}>
+                            {Math.round(core.hp)}/{core.maxHp}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-black/60 rounded-full overflow-hidden border border-white/10">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              isDefended ? 'bg-[#2ed573]' : core.hp > 150 ? 'bg-[#ff9d42]' : 'bg-[#ff4757]'
+                            }`}
+                            style={{ width: `${hpPercent}%` }}
+                          />
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="mt-2 pt-1 border-t border-[#3d2416] flex items-center justify-between text-[9px] sm:text-[10px] font-mono">
-                      <span className="text-[#a3846f]">HP:</span>
-                      <span className={core.hp > 150 ? 'text-[#2ed573] font-bold' : 'text-[#ff4757] font-bold'}>
-                        {Math.round(core.hp)}/{core.maxHp}
-                      </span>
-                    </div>
+                    {/* Actions */}
+                    <div className="mt-3 flex flex-col gap-1.5">
+                      {!isDefended && !isDestroyed ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isPreviewing) {
+                                setPreviewedCoreId(null);
+                                engine.previewCore(null);
+                              } else {
+                                setPreviewedCoreId(core.id);
+                                engine.previewCore(core.id);
+                              }
+                            }}
+                            className={`w-full py-1 px-2 rounded-lg font-mono text-[10px] font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                              isPreviewing
+                                ? 'bg-[#ff7728]/30 border-[#ffd700] text-[#ffd700]'
+                                : 'bg-[#180b05] hover:bg-[#2b140a] border-[#ff7728]/40 text-[#c9a78f] hover:text-white'
+                            }`}
+                          >
+                            <Eye className="w-3 h-3" />
+                            {isPreviewing ? 'Cámara enfocada' : 'Ver en mapa'}
+                          </button>
 
-                    {!isDefended && !isDestroyed && (
-                      <div className="mt-1.5 py-1 w-full bg-gradient-to-r from-[#ff7728] to-[#ffd700] text-black font-black text-[9px] sm:text-[10px] text-center rounded-lg font-mono">
-                        DEFENDER (25s PREP)
-                      </div>
-                    )}
-                  </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewedCoreId(null);
+                              engine.selectCoreToDefend(core.id);
+                            }}
+                            className="w-full py-1.5 px-2 bg-gradient-to-r from-[#ff7728] to-[#ffd700] hover:brightness-110 active:scale-95 text-black font-black text-[10px] sm:text-[11px] text-center rounded-lg font-mono tracking-wider shadow-[0_0_12px_rgba(255,157,66,0.3)] cursor-pointer transition-all"
+                          >
+                            DEFENDER (25s PREP)
+                          </button>
+                        </>
+                      ) : (
+                        <div className="py-1 text-center font-mono text-[10px] text-[#715444]">
+                          {isDefended ? 'Sector completado' : 'Núcleo inoperativo'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
             </div>
+
+            {/* Hint footer */}
+            <p className="text-[10px] text-[#a3846f] mt-3 font-mono">
+              ★ Al activar la defensa, tendrás <span className="text-[#ffd700] font-bold">25 segundos</span> para posicionar a tu escuadrón antes de la primera oleada.
+            </p>
           </div>
         </div>
       )}

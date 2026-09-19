@@ -200,6 +200,7 @@ export class GameEngine {
 
   // Camera & Viewport
   public camera = { x: 1400, y: 1200 };
+  public cameraTarget: { x: number; y: number } | null = null;
   public screenShake = 0;
   public globalTime = 0;
 
@@ -390,6 +391,10 @@ export class GameEngine {
         }
       ];
       this.waitingForCoreSelection = true;
+      this.moveInput = { x: 0, y: 0 };
+      this.aimInput = { active: false, x: 0, y: 0 };
+      this.isAttacking = false;
+      this.isMouseDown = false;
       this.waveActive = false;
       this.addFloatingText('SELECCIONA EL PRIMER NÚCLEO A DEFENDER', this.playerPos.x, this.playerPos.y - 60, '#ff9d42', 20, true);
     } else if (this.mission.type === 'sabotage') {
@@ -509,9 +514,22 @@ export class GameEngine {
   }
 
   // --- Player Selecting Core to Defend ---
+  public previewCore(coreId: string | null) {
+    if (!coreId) {
+      this.cameraTarget = null;
+      return;
+    }
+    const core = this.cores.find(c => c.id === coreId);
+    if (core) {
+      this.cameraTarget = { x: core.x, y: core.y };
+    }
+  }
+
   public selectCoreToDefend(coreId: string) {
     const core = this.cores.find(c => c.id === coreId);
     if (!core || core.isDefended || core.hp <= 0) return;
+
+    this.cameraTarget = null; // Return camera smoothly to player
 
     // Deselect other cores
     this.cores.forEach(c => (c.isActive = false));
@@ -804,10 +822,12 @@ export class GameEngine {
     this.playerPos.x = Math.max(40, Math.min(this.mission.worldSize.width - 40, this.playerPos.x));
     this.playerPos.y = Math.max(40, Math.min(this.mission.worldSize.height - 40, this.playerPos.y));
 
-    // Smooth Camera Follow
-    const cameraSpeed = 7;
-    this.camera.x += (this.playerPos.x - this.camera.x) * cameraSpeed * dt;
-    this.camera.y += (this.playerPos.y - this.camera.y) * cameraSpeed * dt;
+    // Smooth Camera Follow (Follows cameraTarget if previewing or playerPos by default)
+    const targetCamX = this.cameraTarget ? this.cameraTarget.x : this.playerPos.x;
+    const targetCamY = this.cameraTarget ? this.cameraTarget.y : this.playerPos.y;
+    const cameraSpeed = this.cameraTarget ? 5 : 7;
+    this.camera.x += (targetCamX - this.camera.x) * cameraSpeed * dt;
+    this.camera.y += (targetCamY - this.camera.y) * cameraSpeed * dt;
 
     // Aim & Shooting (Auto-Aim + Manual Override)
     this.playerFireTimer -= dt * 1000;
@@ -1526,8 +1546,15 @@ export class GameEngine {
 
       // Movement if not rooted
       if (!enemy.isRooted && dist > (enemy.isRanged ? enemy.range * 0.75 : 15)) {
-        enemy.x += (dx / dist) * enemy.speed * dt;
-        enemy.y += (dy / dist) * enemy.speed * dt;
+        const moveVx = (dx / dist) * enemy.speed;
+        const moveVy = (dy / dist) * enemy.speed;
+        enemy.vx = moveVx;
+        enemy.vy = moveVy;
+        enemy.x += moveVx * dt;
+        enemy.y += moveVy * dt;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
       }
 
       // Shooting behavior
@@ -2327,6 +2354,10 @@ export class GameEngine {
             }
           } else {
             this.waitingForCoreSelection = true;
+            this.moveInput = { x: 0, y: 0 };
+            this.aimInput = { active: false, x: 0, y: 0 };
+            this.isAttacking = false;
+            this.isMouseDown = false;
             this.addFloatingText('¡ELIGE EL SIGUIENTE NÚCLEO A DEFENDER!', this.playerPos.x, this.playerPos.y - 60, '#ff9d42', 20, true);
           }
         }
