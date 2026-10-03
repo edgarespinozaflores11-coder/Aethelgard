@@ -82,6 +82,31 @@ class SoundEngine {
     osc.stop(t + 0.1);
   }
 
+  public playPlasmaShot() {
+    if (!this.ctx || this.isMuted) return;
+    const t = this.tNow();
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(540, t);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 0.11);
+
+    gain.gain.setValueAtTime(0.25, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain!);
+    osc.start(t);
+    osc.stop(t + 0.12);
+    this.playNoise(0.06, 2400, 0.15, 'bandpass');
+  }
+
+  public playExplosion() {
+    if (!this.ctx || this.isMuted) return;
+    this.playNoise(0.35, 600, 0.5, 'lowpass');
+    this.playTone(180, 0.25, 'sawtooth', 35, 0.4);
+  }
+
   public playShotgun() {
     if (!this.ctx || this.isMuted) return;
     this.playNoise(0.18, 1200, 0.45, 'lowpass');

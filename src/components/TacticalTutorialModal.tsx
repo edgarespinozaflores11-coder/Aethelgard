@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Target, Shield, Zap, Users, Flame, Sparkles, X, BookOpen, AlertCircle, CheckCircle } from 'lucide-react';
+import { Target, Shield, Zap, Users, Flame, Sparkles, X, BookOpen, AlertCircle, CheckCircle, Wrench, Cpu, Bomb, Activity } from 'lucide-react';
 import { sound } from '../game/audio';
 
 interface TacticalTutorialModalProps {
   onClose: () => void;
-  initialTab?: 'orders' | 'synergies';
+  initialTab?: 'orders' | 'synergies' | 'defenses';
   isFirstTimeEntry?: boolean;
 }
 
@@ -13,7 +13,7 @@ export const TacticalTutorialModal: React.FC<TacticalTutorialModalProps> = ({
   initialTab = 'orders',
   isFirstTimeEntry = false
 }) => {
-  const [activeTab, setActiveTab] = useState<'orders' | 'synergies'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'orders' | 'synergies' | 'defenses'>(initialTab);
 
   return (
     <div 
@@ -65,7 +65,7 @@ export const TacticalTutorialModal: React.FC<TacticalTutorialModalProps> = ({
               sound.playButtonClick();
               setActiveTab('orders');
             }}
-            className={`flex-1 py-2 text-center font-mono text-[10px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer border-r border-[#381f12] ${
+            className={`flex-1 py-2 text-center font-mono text-[9px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer border-r border-[#381f12] ${
               activeTab === 'orders'
                 ? 'bg-[#29150b] text-[#ff9d42] border-b-2 border-b-[#ff9d42]'
                 : 'text-[#8a6b57] hover:text-[#fdf3ec]'
@@ -80,14 +80,29 @@ export const TacticalTutorialModal: React.FC<TacticalTutorialModalProps> = ({
               sound.playButtonClick();
               setActiveTab('synergies');
             }}
-            className={`flex-1 py-2 text-center font-mono text-[10px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 py-2 text-center font-mono text-[9px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer border-r border-[#381f12] ${
               activeTab === 'synergies'
                 ? 'bg-[#29150b] text-[#ffbe76] border-b-2 border-b-[#ffbe76]'
                 : 'text-[#8a6b57] hover:text-[#fdf3ec]'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            <span>SINERGIAS BIO-TECH [4]</span>
+            <span>SINERGIAS [4]</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playButtonClick();
+              setActiveTab('defenses');
+            }}
+            className={`flex-1 py-2 text-center font-mono text-[9px] sm:text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer ${
+              activeTab === 'defenses'
+                ? 'bg-[#29150b] text-[#ffd700] border-b-2 border-b-[#ffd700]'
+                : 'text-[#8a6b57] hover:text-[#fdf3ec]'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5 text-[#ffd700]" />
+            <span>DEFENSAS [25s PREP]</span>
           </button>
         </div>
 
@@ -164,7 +179,7 @@ export const TacticalTutorialModal: React.FC<TacticalTutorialModalProps> = ({
                 </p>
               </div>
             </div>
-          ) : (
+          ) : activeTab === 'synergies' ? (
             <div className="flex flex-col gap-2 sm:gap-2.5">
               {/* Header explanation of synergy order */}
               <div className="p-2 sm:p-2.5 rounded-xl bg-[#29170e] border border-[#ff9d42]/50 flex items-start gap-2">
@@ -229,6 +244,61 @@ export const TacticalTutorialModal: React.FC<TacticalTutorialModalProps> = ({
                   </div>
                   <p className="text-[9px] sm:text-[10px] text-[#e3bee6] leading-tight">
                     Sobrecarga fatal sobre implantes de enemigos inmovilizados (+200% Daño Crítico).
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 sm:gap-2.5">
+              {/* Header explanation of Fortifications & Tower Defense */}
+              <div className="p-2 sm:p-2.5 rounded-xl bg-[#29170e] border border-[#ffd700]/50 flex items-start gap-2">
+                <Wrench className="w-4 h-4 sm:w-5 sm:h-5 text-[#ffd700] shrink-0 mt-0.5" />
+                <div className="text-[10px] sm:text-xs text-[#fdf3ec]">
+                  <strong className="text-[#ffd700]">DESPLIEGUE TÁCTICO (25s DE PREPARACIÓN):</strong> En misiones de defensa, al elegir un núcleo recibes 100 de Chatarra y 25 segundos para levantar fortificaciones antes de que comience el asalto.
+                </div>
+              </div>
+
+              {/* Grid of 3 Defense Structures */}
+              <div className="flex flex-col gap-2">
+                {/* 1. Sentry Turret */}
+                <div className="p-2.5 rounded-xl bg-[#2b140a] border border-[#ff9d42]/50 flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-[#ff9d42] font-mono font-bold text-xs">
+                      <Cpu className="w-3.5 h-3.5 text-[#ff9d42]" />
+                      <span>TORRETA CENTINELA (60 ⚙️)</span>
+                    </div>
+                    <span className="text-[9px] font-mono text-[#ffd700]">Duración: 65s</span>
+                  </div>
+                  <p className="text-[10px] sm:text-xs text-[#d4b5a1] leading-relaxed">
+                    Torreta de combate doble cañón giratoria 360°. Detecta enemigos a 360m y dispara ráfagas continuas de plasma térmico.
+                  </p>
+                </div>
+
+                {/* 2. Plasma Mine */}
+                <div className="p-2.5 rounded-xl bg-[#2b1013] border border-[#ff4757]/50 flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-[#ff6b81] font-mono font-bold text-xs">
+                      <Bomb className="w-3.5 h-3.5 text-[#ff4757]" />
+                      <span>MINA DE PLASMA (35 ⚙️)</span>
+                    </div>
+                    <span className="text-[9px] font-mono text-[#ffd700]">Duración: 90s</span>
+                  </div>
+                  <p className="text-[10px] sm:text-xs text-[#e0b5a8] leading-relaxed">
+                    Mina de proximidad de alta sensibilidad. Al ser pisada por invasores o tanques marcianos detona una explosión de 120 de daño de área.
+                  </p>
+                </div>
+
+                {/* 3. Repair Drone */}
+                <div className="p-2.5 rounded-xl bg-[#0f2414] border border-[#2ed573]/50 flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-[#2ed573] font-mono font-bold text-xs">
+                      <Activity className="w-3.5 h-3.5 text-[#2ed573]" />
+                      <span>DRON MÉDICO / REPARADOR (75 ⚙️)</span>
+                    </div>
+                    <span className="text-[9px] font-mono text-[#ffd700]">Duración: 55s</span>
+                  </div>
+                  <p className="text-[10px] sm:text-xs text-[#c2e2e4] leading-relaxed">
+                    Proyecta un domo esmeralda sanador que repara la salud del núcleo defendido (+20 HP/s) y cura constantemente al escuadrón cercano (+15 HP/s).
                   </p>
                 </div>
               </div>

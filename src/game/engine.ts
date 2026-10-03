@@ -58,16 +58,21 @@ export interface EnemyEntity {
 
 export interface PlacedStructure {
   id: string;
-  type: 'crystal_wall' | 'holo_shield' | 'sap_pool' | 'turret' | 'emp_zone';
+  type: 'crystal_wall' | 'holo_shield' | 'sap_pool' | 'turret' | 'emp_zone' | 'sentry_turret' | 'plasma_mine' | 'repair_drone';
   x: number;
   y: number;
   radius: number;
   hp?: number;
+  maxHp?: number;
   lifeTimer: number;
   maxLife: number;
   ownerId?: string;
   color: string;
   rotation?: number;
+  fireCooldown?: number;
+  fireTimer?: number;
+  healTimer?: number;
+  isTriggered?: boolean;
 }
 
 export interface Particle {
@@ -229,6 +234,9 @@ export class GameEngine {
   public isVictory = false;
   public isPaused = false;
   public waitingForCoreSelection = false;
+  public scrap = 150; // Tactical Scrap Currency for deploying fortifications
+  public maxScrap = 500;
+  public selectedDefenseType: 'sentry_turret' | 'plasma_mine' | 'repair_drone' | null = null;
 
   // Stats
   public stats: CombatStats = {
@@ -543,10 +551,90 @@ export class GameEngine {
     this.enemiesToSpawnInWave = 0;
     this.currentWave = 1;
     this.maxWaves = core.wavesTotal;
+    // Grant tactical scrap for fortifications
+    this.scrap = Math.min(this.maxScrap, this.scrap + 100);
 
     this.addFloatingText(`★ ${core.name.toUpperCase()} ACTIVADO (DORADO) ★`, core.x, core.y - 70, '#ffd700', 22, true);
-    this.addFloatingText(`¡PREPARACIÓN: 25s ANTES DEL ASALTO!`, this.playerPos.x, this.playerPos.y - 50, '#ffb454', 18, true);
+    this.addFloatingText(`¡PREPARACIÓN: 25s! +100 CHATARRA TÁCTICA`, this.playerPos.x, this.playerPos.y - 50, '#ffb454', 18, true);
     sound.playAbilityCast('crystal');
+  }
+
+  // --- Tactical Defenses Deployment (Tower Defense System) ---
+  public getDefenseCost(type: 'sentry_turret' | 'plasma_mine' | 'repair_drone'): number {
+    switch (type) {
+      case 'sentry_turret': return 60;
+      case 'plasma_mine': return 35;
+      case 'repair_drone': return 75;
+      default: return 50;
+    }
+  }
+
+  public deployDefenseStructure(type: 'sentry_turret' | 'plasma_mine' | 'repair_drone', targetX?: number, targetY?: number): boolean {
+    const cost = this.getDefenseCost(type);
+    if (this.scrap < cost) {
+      this.addFloatingText('¡CHATARRA INSUFICIENTE!', this.playerPos.x, this.playerPos.y - 45, '#ff4757', 16, true);
+      sound.playAbilityCast('bullet');
+      return false;
+    }
+
+    const deployX = targetX !== undefined ? targetX : this.playerPos.x;
+    const deployY = targetY !== undefined ? targetY : this.playerPos.y;
+
+    this.scrap -= cost;
+
+    if (type === 'sentry_turret') {
+      this.structures.push({
+        id: `sentry_${Date.now()}_${Math.random()}`,
+        type: 'sentry_turret',
+        x: deployX,
+        y: deployY,
+        radius: 18,
+        hp: 220,
+        maxHp: 220,
+        lifeTimer: 0,
+        maxLife: 65, // Lasts 65 seconds
+        color: '#ff9d42',
+        rotation: 0,
+        fireCooldown: 0.22,
+        fireTimer: 0
+      });
+      this.addFloatingText('TORRETA CENTINELA DESPLEGADA', deployX, deployY - 35, '#ff9d42', 16, true);
+      sound.playAbilityCast('laser');
+    } else if (type === 'plasma_mine') {
+      this.structures.push({
+        id: `mine_${Date.now()}_${Math.random()}`,
+        type: 'plasma_mine',
+        x: deployX,
+        y: deployY,
+        radius: 35, // Trigger radius
+        hp: 1,
+        lifeTimer: 0,
+        maxLife: 90,
+        color: '#ff4757',
+        isTriggered: false
+      });
+      this.addFloatingText('MINA DE PLASMA ARMADA', deployX, deployY - 35, '#ff4757', 16, true);
+      sound.playAbilityCast('bullet');
+    } else if (type === 'repair_drone') {
+      this.structures.push({
+        id: `drone_${Date.now()}_${Math.random()}`,
+        type: 'repair_drone',
+        x: deployX,
+        y: deployY,
+        radius: 120, // Aura radius
+        hp: 160,
+        maxHp: 160,
+        lifeTimer: 0,
+        maxLife: 55,
+        color: '#2ed573',
+        healTimer: 0
+      });
+      this.addFloatingText('DRON REPARADOR ACTIVO', deployX, deployY - 35, '#2ed573', 16, true);
+      sound.playAbilityCast('sap');
+    }
+
+    if (this.onStateChange) this.onStateChange();
+    return true;
   }
 
   public skipCorePreparation() {
@@ -822,7 +910,7 @@ export class GameEngine {
     this.playerPos.x = Math.max(40, Math.min(this.mission.worldSize.width - 40, this.playerPos.x));
     this.playerPos.y = Math.max(40, Math.min(this.mission.worldSize.height - 40, this.playerPos.y));
 
-    // Smooth Camera Follow (Follows cameraTarget if previewing or playerPos by default)
+    // Smooth Camera Follow (Follows cameraTarget if previewing or playerPos by default - perfectly centered)
     const targetCamX = this.cameraTarget ? this.cameraTarget.x : this.playerPos.x;
     const targetCamY = this.cameraTarget ? this.cameraTarget.y : this.playerPos.y;
     const cameraSpeed = this.cameraTarget ? 5 : 7;
@@ -1799,6 +1887,92 @@ export class GameEngine {
         }
       }
 
+      // --- Tactical Sentry Turret (Tower Defense) ---
+      if (str.type === 'sentry_turret') {
+        str.fireTimer = (str.fireTimer || 0) + dt;
+        const cooldown = str.fireCooldown || 0.22;
+        const nearestEnemy = this.enemies.find(e => Math.hypot(e.x - str.x, e.y - str.y) < 360);
+        if (nearestEnemy) {
+          str.rotation = Math.atan2(nearestEnemy.y - str.y, nearestEnemy.x - str.x);
+          if (str.fireTimer >= cooldown) {
+            str.fireTimer = 0;
+            // Dual plasma fire burst
+            const spread = (Math.random() - 0.5) * 0.12;
+            this.spawnProjectile(str.x, str.y, str.rotation + spread, 460, 24, 'ally', '#ff9d42', 'plasma', 0.85, 5);
+            sound.playPlasmaShot();
+          }
+        }
+      }
+
+      // --- Tactical Plasma Proximity Mine ---
+      if (str.type === 'plasma_mine' && !str.isTriggered) {
+        const triggeringEnemy = this.enemies.find(e => Math.hypot(e.x - str.x, e.y - str.y) < str.radius);
+        if (triggeringEnemy) {
+          str.isTriggered = true;
+          str.lifeTimer = str.maxLife; // Consume mine
+          sound.playExplosion();
+          this.screenShake = 0.25;
+          this.createExplosion(str.x, str.y, 85, 120, '#ff4757', 'plasma');
+          this.addFloatingText('¡BOOM! MINA DE PLASMA 💥', str.x, str.y - 25, '#ff4757', 16, true);
+
+          // Damage all enemies in blast radius
+          this.enemies.forEach(e => {
+            const dist = Math.hypot(e.x - str.x, e.y - str.y);
+            if (dist < 85) {
+              const dmg = Math.round(110 * (1 - dist / 95));
+              e.hp -= dmg;
+              this.addFloatingText(`-${dmg}`, e.x, e.y - 15, '#ff4757', 15);
+            }
+          });
+        }
+      }
+
+      // --- Tactical Repair Drone ---
+      if (str.type === 'repair_drone') {
+        str.healTimer = (str.healTimer || 0) + dt;
+        if (str.healTimer >= 1.0) {
+          str.healTimer = 0;
+          // Heal active core if within range
+          const activeCore = this.cores.find(c => c.isActive && c.hp > 0);
+          if (activeCore && Math.hypot(activeCore.x - str.x, activeCore.y - str.y) < str.radius + activeCore.radius) {
+            if (activeCore.hp < activeCore.maxHp) {
+              const heal = Math.min(activeCore.maxHp - activeCore.hp, 20);
+              activeCore.hp += heal;
+              this.addFloatingText(`+${heal} NÚCLEO 💚`, activeCore.x, activeCore.y - 45, '#2ed573', 15, true);
+              sound.playUpgradeSuccess();
+            }
+          }
+          // Also heals nearby players and allies
+          if (Math.hypot(this.playerPos.x - str.x, this.playerPos.y - str.y) < str.radius) {
+            const leader = this.squadMembers[0];
+            if (leader.isAlive && leader.currentHp < leader.maxHp) {
+              leader.currentHp = Math.min(leader.maxHp, leader.currentHp + 15);
+              this.addFloatingText('+15 HP 💚', this.playerPos.x, this.playerPos.y - 20, '#2ed573', 14);
+            }
+          }
+          this.allies.forEach(a => {
+            if (a.memberState.isAlive && a.memberState.currentHp < a.memberState.maxHp && Math.hypot(a.x - str.x, a.y - str.y) < str.radius) {
+              a.memberState.currentHp = Math.min(a.memberState.maxHp, a.memberState.currentHp + 15);
+            }
+          });
+          // Pulse green particle aura
+          for (let p = 0; p < 6; p++) {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = Math.random() * str.radius;
+            this.particles.push({
+              x: str.x + Math.cos(ang) * dist,
+              y: str.y + Math.sin(ang) * dist,
+              vx: 0,
+              vy: -25,
+              color: '#2ed573',
+              radius: 2,
+              life: 0.5,
+              maxLife: 0.5
+            });
+          }
+        }
+      }
+
       if (str.type === 'sap_pool') {
         if (Math.hypot(this.playerPos.x - str.x, this.playerPos.y - str.y) < str.radius) {
           this.squadMembers[0].currentHp = Math.min(this.squadMembers[0].maxHp, this.squadMembers[0].currentHp + dt * 16);
@@ -1970,6 +2144,15 @@ export class GameEngine {
         this.stats.enemiesKilled++;
         this.squadMembers[0].ultCharge = Math.min(100, this.squadMembers[0].ultCharge + 6);
         this.createExplosion(e.x, e.y, e.radius * 2, 0, e.color, 'plasma');
+
+        // Tactical Scrap Reward on kill
+        const scrapReward = e.type === 'boss_behemoth' ? 80 : e.type === 'tank' ? 25 : e.type === 'sniper' ? 15 : 8;
+        if (this.scrap < this.maxScrap) {
+          this.scrap = Math.min(this.maxScrap, this.scrap + scrapReward);
+          if (Math.random() < 0.35) {
+            this.addFloatingText(`+${scrapReward} ⚙️`, e.x, e.y - 30, '#ff9d42', 12);
+          }
+        }
 
         // Health Nanite & Shield Cell drop mechanics - STRICT EXACT LIMIT
         // Caps active drops and per-wave/interval drops to avoid overwhelming player advantage
@@ -3181,6 +3364,156 @@ export class GameEngine {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
         ctx.stroke();
+      }
+    } else if (str.type === 'sentry_turret') {
+      // 3D Mars Sentry Turret
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 7, str.radius * 1.1, str.radius * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Armored base
+        ctx.fillStyle = '#261710';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 4, str.radius, str.radius * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ff7728';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Swiveling Gun Pod
+        const podY = str.y - 7;
+        const rot = str.rotation || 0;
+        ctx.save();
+        ctx.translate(str.x, podY);
+        ctx.rotate(rot);
+
+        // Heavy twin barrels
+        ctx.fillStyle = '#140c08';
+        ctx.fillRect(4, -5, 15, 3.5);
+        ctx.fillRect(4, 1.5, 15, 3.5);
+
+        // Pod Body
+        ctx.fillStyle = '#ff7728';
+        ctx.beginPath();
+        ctx.arc(0, 0, str.radius * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Core Glowing Eye
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        ctx.arc(2, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Health bar
+        if (str.hp !== undefined && str.maxHp) {
+          const hpPct = Math.max(0, str.hp / str.maxHp);
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+          ctx.fillRect(str.x - 16, str.y - 24, 32, 4);
+          ctx.fillStyle = '#ff9d42';
+          ctx.fillRect(str.x - 16, str.y - 24, 32 * hpPct, 4);
+        }
+      } else {
+        ctx.fillStyle = '#ff7728';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (str.type === 'plasma_mine') {
+      // Flashing Pulsing Proximity Mine
+      const pulse = 0.5 + Math.sin(this.globalTime * 8) * 0.5;
+      if (is3D) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 3, str.radius * 0.4, str.radius * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Detection ring (subtle)
+        ctx.strokeStyle = `rgba(255, 71, 87, ${0.15 + pulse * 0.2})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Mine Metal Base
+        ctx.fillStyle = '#261114';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 1, 10, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ff4757';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Red flashing core beacon
+        ctx.fillStyle = pulse > 0.4 ? '#ff4757' : '#ffa502';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y - 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ff4757';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (str.type === 'repair_drone') {
+      // Hovering Field Drone & Healing Radius Aura
+      const hoverY = str.y - 14 + Math.sin(this.globalTime * 4) * 3;
+      if (is3D) {
+        // Drop shadow on ground
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(str.x, str.y + 6, 12, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pulsing emerald repair zone field
+        ctx.fillStyle = 'rgba(46, 213, 115, 0.08)';
+        ctx.beginPath();
+        ctx.arc(str.x, str.y, str.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(46, 213, 115, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Drone Chassis
+        ctx.fillStyle = '#1e382b';
+        ctx.beginPath();
+        ctx.arc(str.x, hoverY, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2ed573';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Cross icon
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(str.x - 4, hoverY - 1.5, 8, 3);
+        ctx.fillRect(str.x - 1.5, hoverY - 4, 3, 8);
+
+        // 4 Drone Rotor Wings
+        for (let r = 0; r < 4; r++) {
+          const rAng = this.globalTime * 14 + (r * Math.PI) / 2;
+          ctx.strokeStyle = 'rgba(168, 255, 209, 0.7)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(str.x, hoverY);
+          ctx.lineTo(str.x + Math.cos(rAng) * 14, hoverY + Math.sin(rAng) * 8);
+          ctx.stroke();
+        }
+
+        // Drone Health
+        if (str.hp !== undefined && str.maxHp) {
+          const hpPct = Math.max(0, str.hp / str.maxHp);
+          ctx.fillStyle = 'rgba(0,0,0,0.6)';
+          ctx.fillRect(str.x - 14, hoverY - 16, 28, 3.5);
+          ctx.fillStyle = '#2ed573';
+          ctx.fillRect(str.x - 14, hoverY - 16, 28 * hpPct, 3.5);
+        }
       }
     }
     ctx.restore();

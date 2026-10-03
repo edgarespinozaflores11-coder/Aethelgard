@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CHARACTERS } from '../game/characters';
 import { TacticalOrder } from '../types/game';
-import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders, Eye, MapPin, CheckCircle2 } from 'lucide-react';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders, Eye, MapPin, CheckCircle2, Wrench, Bomb, Cpu, Activity } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 import { PixelCharacterAvatar } from '../game/PixelCharacterAvatar';
@@ -240,25 +240,44 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const screenH = typeof window !== 'undefined' ? window.innerHeight : 800;
   const halfW = screenW / 2;
   const halfH = screenH / 2;
-  const edgeMarginX = 70;
-  const edgeMarginY = 70;
+  // Edge margins to prevent overlapping top header, sides and bottom controls
+  const marginX = 85;
+  const marginTop = 90;
+  const marginBottom = 110;
 
   const checkAndAddBeacon = (id: string, wx: number, wy: number, label: string, color: string) => {
+    // Offset from camera center in screen pixels
     const camDx = wx - engine.camera.x;
     const camDy = wy - engine.camera.y;
+
+    // Viewport bounds in world coordinates relative to camera
     const isOffScreen =
-      Math.abs(camDx) > halfW - edgeMarginX || Math.abs(camDy) > halfH - edgeMarginY;
+      camDx < -halfW + marginX ||
+      camDx > halfW - marginX ||
+      camDy < -halfH + marginTop ||
+      camDy > halfH - marginBottom;
 
     if (isOffScreen) {
       const angle = Math.atan2(camDy, camDx);
-      const screenX = Math.max(
-        edgeMarginX,
-        Math.min(screenW - edgeMarginX, halfW + Math.cos(angle) * (halfW - edgeMarginX))
-      );
-      const screenY = Math.max(
-        edgeMarginY,
-        Math.min(screenH - edgeMarginY, halfH + Math.sin(angle) * (halfH - edgeMarginY))
-      );
+      // Project ray to screen bounding box edges (Perimeter intersection)
+      const boundW = halfW - marginX;
+      const boundTop = halfH - marginTop;
+      const boundBottom = halfH - marginBottom;
+
+      let screenX = halfW;
+      let screenY = halfH;
+
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+
+      // Find intersection with top/bottom or left/right screen perimeter
+      const tX = cos > 0 ? boundW / cos : cos < 0 ? -boundW / cos : Infinity;
+      const tY = sin > 0 ? boundBottom / sin : sin < 0 ? -boundTop / sin : Infinity;
+      const t = Math.min(Math.abs(tX), Math.abs(tY));
+
+      screenX = Math.max(marginX, Math.min(screenW - marginX, halfW + cos * t));
+      screenY = Math.max(marginTop, Math.min(screenH - marginBottom, halfH + sin * t));
+
       const dist = Math.hypot(wx - engine.playerPos.x, wy - engine.playerPos.y);
       const distMeters = Math.round(dist / 15);
 
@@ -313,8 +332,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-2 sm:p-3 z-20 select-none">
       {/* Top Header Bar */}
       <div className="w-full flex items-start justify-between gap-2">
-        {/* Squad Status Bars */}
-        <div className="flex flex-col gap-1 sm:gap-1.5 pointer-events-auto">
+        {/* Squad Status Bars (Ultra-compact Brawl Stars style) */}
+        <div className="flex flex-col gap-1 pointer-events-auto">
           {engine.squadMembers.map((member, idx) => {
             const char = CHARACTERS.find(c => c.id === member.defId)!;
             const hpPercent = Math.max(0, Math.min(100, (member.currentHp / member.maxHp) * 100));
@@ -322,22 +341,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             return (
               <div
                 key={`${member.defId}-${idx}`}
-                className="flex items-center gap-1.5 sm:gap-2 bg-[#180d07]/90 border border-[#381f12] p-1.5 px-2 rounded-xl shadow-md backdrop-blur-sm"
+                className="flex items-center gap-1 sm:gap-1.5 bg-[#140b07]/80 hover:bg-[#140b07]/95 border border-[#381f12] px-1.5 py-0.5 rounded-lg shadow-sm backdrop-blur-sm"
               >
-                <div className="w-6 h-6 rounded-lg bg-[#0b0604] border border-[#381f12] flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
-                  <PixelCharacterAvatar charDef={char} size={24} />
+                <div className="w-5 h-5 rounded bg-[#0b0604] border border-[#381f12] flex items-center justify-center shrink-0 overflow-hidden">
+                  <PixelCharacterAvatar charDef={char} size={20} />
                 </div>
 
-                <div className="w-24 sm:w-28 flex flex-col gap-0.5">
-                  <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono leading-none">
-                    <span className="font-bold text-[#fdf3ec] truncate max-w-[70px]">{char.name}</span>
-                    <span className="text-[8px] sm:text-[9px] text-[#a3846f]">
-                      {Math.round(member.currentHp)}/{member.maxHp}
+                <div className="w-16 sm:w-20 flex flex-col gap-0.5">
+                  <div className="flex items-center justify-between text-[8px] sm:text-[9px] font-mono leading-none">
+                    <span className="font-bold text-[#fdf3ec] truncate max-w-[50px]">{char.name.split(' ')[0]}</span>
+                    <span className="text-[7px] sm:text-[8px] text-[#a3846f]">
+                      {Math.round(member.currentHp)}
                     </span>
                   </div>
 
                   {/* HP bar */}
-                  <div className="w-full h-1.5 bg-[#29170e] rounded-full overflow-hidden border border-[#3d2416]">
+                  <div className="w-full h-1 bg-[#29170e] rounded-full overflow-hidden border border-[#3d2416]">
                     <div
                       className="h-full rounded-full transition-all duration-200"
                       style={{
@@ -355,7 +374,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       const ally = engine.allies.find(a => a.charDef.id === char.id);
                       if (ally) engine.triggerActiveAbility(char.id, ally.x, ally.y);
                     }}
-                    className={`w-6 h-6 rounded-lg border text-[9px] font-mono font-bold flex items-center justify-center transition-all ${
+                    className={`w-5 h-5 rounded border text-[8px] font-mono font-bold flex items-center justify-center transition-all ${
                       member.activeCdRemaining <= 0
                         ? 'bg-[#29170e] hover:bg-[#3d2416] border-[#ff9d42] text-[#ffb454] cursor-pointer active:scale-95'
                         : 'bg-[#180d07] border-[#29170e] text-[#6b5243] cursor-not-allowed'
@@ -370,184 +389,178 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           })}
         </div>
 
-        {/* Top Center: Wave & Objective Tag */}
+        {/* Top Center: Unified Streamlined Tactical Bar (Zero Overlap & Max Screen Space) */}
         <div className="flex flex-col items-center pointer-events-auto">
-          <div className="px-2.5 sm:px-3 py-1 bg-[#180d07]/90 border border-[#381f12] rounded-xl shadow-md backdrop-blur-sm flex items-center gap-2 font-mono text-[10px] sm:text-xs">
+          {/* Main Top Bar: Wave, Enemies, Objectives, and Orders in one clean row */}
+          <div className="px-2 py-0.5 bg-[#140b07]/85 border border-[#381f12] rounded-xl shadow-md backdrop-blur-sm flex items-center gap-1.5 sm:gap-2 font-mono text-[9px] sm:text-[10px]">
             <span className="font-bold text-[#ffb454] uppercase tracking-wider">
               {engine.mission.type === 'defense'
-                ? `OLEADA ${engine.currentWave} / ${engine.maxWaves}`
+                ? `W${engine.currentWave}/${engine.maxWaves}`
                 : engine.mission.type === 'boss_hunt'
                 ? 'JEFE'
                 : engine.mission.type === 'sabotage'
                 ? 'SABOTAJE'
                 : engine.mission.type === 'escort'
                 ? 'ESCOLTA'
-                : engine.mission.type === 'survival'
-                ? 'SUPERVIVENCIA'
-                : 'MISIÓN'}
+                : 'SURV'}
             </span>
-            <span className="w-px h-2.5 bg-[#381f12]" />
-            <span className="text-[#4dffc7] font-semibold text-[9px] sm:text-[11px]">
-              ENEMIGOS: {engine.enemies.length + engine.enemiesToSpawnInWave}
+            <span className="w-px h-2 bg-[#381f12]" />
+            <span className="text-[#4dffc7] font-semibold text-[8px] sm:text-[9px]">
+              👾 {engine.enemies.length + engine.enemiesToSpawnInWave}
             </span>
 
-            {/* Survival Mode 1:00 Countdown Badge */}
+            {/* Sabotage / Escort / Boss / Survival inline indicator */}
             {engine.mission.type === 'survival' && (
               <>
-                <span className="w-px h-2.5 bg-[#381f12]" />
-                <span className="text-[#ffd700] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5 bg-[#2a1708] px-2 py-0.5 rounded-lg border border-[#ffd700]/40 shadow-sm animate-pulse">
-                  <Clock className="w-3.5 h-3.5 text-[#ffd700]" />
-                  <span>
-                    TIEMPO: {Math.floor(engine.survivalTimeRemaining / 60)}:{Math.floor(engine.survivalTimeRemaining % 60).toString().padStart(2, '0')}
-                  </span>
-                  <span className="text-[#4dffc7] text-[8px] sm:text-[9px] font-normal bg-[#180d07] px-1 py-0.2 rounded border border-[#381f12]">
-                    {Math.round((1 - engine.survivalTimeRemaining / (engine.survivalTargetTime || 60)) * 100)}%
-                  </span>
+                <span className="w-px h-2 bg-[#381f12]" />
+                <span className="text-[#ffd700] font-bold text-[8px] sm:text-[9px] flex items-center gap-1">
+                  ⏱️ {Math.floor(engine.survivalTimeRemaining / 60)}:{Math.floor(engine.survivalTimeRemaining % 60).toString().padStart(2, '0')}
                 </span>
               </>
             )}
 
-            {/* Boss Hunt - Ciber-Behemoth MK-X Objective Status */}
             {engine.mission.type === 'boss_hunt' && (() => {
               const boss = engine.enemies.find(e => e.type === 'boss_behemoth');
               if (!boss) return null;
               const hpPct = Math.round((boss.hp / boss.maxHp) * 100);
               return (
                 <>
-                  <span className="w-px h-2.5 bg-[#381f12]" />
-                  <span className="text-[#ff2d55] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5 animate-pulse">
-                    <span>💀 JEFE:</span>
-                    <span className="text-[#fdf3ec] font-mono">{hpPct}%</span>
-                    {boss.shieldHp !== undefined && boss.shieldHp > 0 && (
-                      <span className="text-[#5ce1e6] text-[8px] sm:text-[9px] bg-[#0c242b] px-1 rounded border border-[#5ce1e6]/40">
-                        🛡️ ESCUDO
-                      </span>
-                    )}
+                  <span className="w-px h-2 bg-[#381f12]" />
+                  <span className="text-[#ff2d55] font-bold text-[8px] sm:text-[9px]">
+                    💀 {hpPct}%
                   </span>
                 </>
               );
             })()}
 
-            {/* Escort Titan Objective Counter in Emerald Green */}
             {engine.mission.type === 'escort' && engine.escortTitan && (
               <>
-                <span className="w-px h-2.5 bg-[#381f12]" />
-                <span className="text-[#2ed573] font-bold text-[9px] sm:text-[11px] flex items-center gap-1.5">
-                  <Shield className="w-3 h-3 text-[#2ed573]" />
-                  <span>TITÁN: {Math.round((engine.escortTitan.hp / engine.escortTitan.maxHp) * 100)}%</span>
-                  <span className="text-[#55efc4] font-normal text-[8px] sm:text-[10px] bg-[#142b1f] px-1.5 py-0.5 rounded border border-[#2ed573]/30">
-                    💚 {Math.ceil(engine.escortTitan.healTimer)}s
-                  </span>
+                <span className="w-px h-2 bg-[#381f12]" />
+                <span className="text-[#2ed573] font-bold text-[8px] sm:text-[9px]">
+                  🛡️ {Math.round((engine.escortTitan.hp / engine.escortTitan.maxHp) * 100)}%
                 </span>
               </>
             )}
 
-            {/* Sabotage Martian Cannons Objective Counter in Gold */}
             {engine.mission.type === 'sabotage' && (
               <>
-                <span className="w-px h-2.5 bg-[#381f12]" />
-                <span className="text-[#ffd700] font-bold text-[9px] sm:text-[11px] flex items-center gap-1 animate-pulse">
-                  <Target className="w-3 h-3 text-[#ffd700]" />
-                  CAÑONES: {3 - engine.enemies.filter(e => e.type === 'generator').length}/3
+                <span className="w-px h-2 bg-[#381f12]" />
+                <span className="text-[#ffd700] font-bold text-[8px] sm:text-[9px]">
+                  🎯 {3 - engine.enemies.filter(e => e.type === 'generator').length}/3
                 </span>
               </>
             )}
-          </div>
 
-          {/* Tactical Orders Bar */}
-          <div className="flex items-center gap-1 mt-1 bg-[#180d07]/90 border border-[#381f12] p-1 rounded-xl shadow-md backdrop-blur-sm">
-            {[
-              { id: 'free', label: 'LIBRE [1]' },
-              { id: 'focus_fire', label: 'ENFOCAR [2]' },
-              { id: 'defend', label: 'DEFENDER [3]' },
-              {
-                id: 'unleash_synergy',
-                label: engine.synergyOrderCdRemaining > 0
-                  ? `SINERGIA [4] (${Math.ceil(engine.synergyOrderCdRemaining)}s)`
-                  : 'SINERGIA [4]'
-              }
-            ].map(ord => {
-              const isSynergyOnCd = ord.id === 'unleash_synergy' && engine.synergyOrderCdRemaining > 0;
-              return (
-                <button
-                  key={ord.id}
-                  disabled={isSynergyOnCd}
-                  onClick={() => engine.setTacticalOrder(ord.id as TacticalOrder)}
-                  className={`px-1.5 sm:px-2 py-0.5 rounded-lg text-[8px] sm:text-[9px] font-mono tracking-tight transition-all cursor-pointer ${
-                    engine.tacticalOrder === ord.id
-                      ? 'bg-[#ff9d42] text-black font-bold shadow-sm'
-                      : isSynergyOnCd
-                      ? 'bg-[#180d07] text-[#6e503e] opacity-70 cursor-not-allowed'
-                      : 'bg-[#24140d] text-[#a3846f] hover:text-[#fdf3ec]'
-                  }`}
-                >
-                  {ord.label}
-                </button>
-              );
-            })}
+            <span className="w-px h-2 bg-[#381f12]" />
 
-            {/* Tutorial Button */}
-            <button
-              onClick={handleOpenTutorial}
-              className="px-1.5 sm:px-2 py-0.5 rounded-lg bg-[#2e170c] hover:bg-[#422110] border border-[#ff7728]/50 text-[#ffbe76] hover:text-white text-[8px] sm:text-[9px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
-              title="Abrir Guía Táctica de Órdenes y Sinergias"
-            >
-              <HelpCircle className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-              <span>GUÍA [?]</span>
-            </button>
-          </div>
+            {/* Tactical Orders integrated directly into header */}
+            <div className="flex items-center gap-1">
+              {[
+                { id: 'free', label: 'LIBRE [1]' },
+                { id: 'focus_fire', label: 'ENFOCAR [2]' },
+                { id: 'defend', label: 'DEFENDER [3]' },
+                {
+                  id: 'unleash_synergy',
+                  label: engine.synergyOrderCdRemaining > 0
+                    ? `SINERGIA [4] (${Math.ceil(engine.synergyOrderCdRemaining)}s)`
+                    : 'SINERGIA [4]'
+                }
+              ].map(ord => {
+                const isSynergyOnCd = ord.id === 'unleash_synergy' && engine.synergyOrderCdRemaining > 0;
+                return (
+                  <button
+                    key={ord.id}
+                    disabled={isSynergyOnCd}
+                    onClick={() => engine.setTacticalOrder(ord.id as TacticalOrder)}
+                    className={`px-1.5 py-0.5 rounded text-[8px] font-mono tracking-tight transition-all cursor-pointer ${
+                      engine.tacticalOrder === ord.id
+                        ? 'bg-[#ff9d42] text-black font-bold shadow-sm'
+                        : isSynergyOnCd
+                        ? 'bg-[#180d07] text-[#6e503e] opacity-70 cursor-not-allowed'
+                        : 'bg-[#24140d]/80 text-[#a3846f] hover:text-[#fdf3ec]'
+                    }`}
+                  >
+                    {ord.label}
+                  </button>
+                );
+              })}
 
-          {/* Boss Priority Tracker Bar (Cráter Central / Boss Hunt) */}
-          {engine.mission.type === 'boss_hunt' && (() => {
-            const boss = engine.enemies.find(e => e.type === 'boss_behemoth' && e.hp > 0);
-            if (!boss) return null;
-            const hpRatio = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
-            const hasShield = boss.shieldHp !== undefined && boss.shieldHp > 0 && boss.maxShieldHp !== undefined;
-            const shieldRatio = hasShield ? Math.max(0, Math.min(1, boss.shieldHp! / boss.maxShieldHp!)) : 0;
-            return (
-              <div className="mt-1 w-64 sm:w-80 bg-[#160a06]/95 border border-[#ff2d55]/70 rounded-xl p-1.5 px-2.5 shadow-[0_0_20px_rgba(255,45,85,0.25)] backdrop-blur-md flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-mono leading-tight">
-                  <span className="font-bold text-[#ff2d55] flex items-center gap-1">
-                    <span className="animate-pulse">💀</span> CIBER-BEHEMOTH MK-X
-                  </span>
-                  <span className="text-[#fdf3ec] font-bold">
-                    {Math.round(boss.hp)} / {boss.maxHp} HP ({Math.round(hpRatio * 100)}%)
-                  </span>
-                </div>
-                {hasShield && (
-                  <div className="w-full h-1 bg-[#10232a] rounded-full overflow-hidden border border-[#5ce1e6]/40">
-                    <div
-                      className="h-full bg-[#5ce1e6] transition-all duration-150"
-                      style={{ width: `${shieldRatio * 100}%` }}
-                    />
-                  </div>
-                )}
-                <div className="w-full h-2 bg-[#2a1012] rounded-full overflow-hidden border border-[#ff2d55]/40">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#ff4757] to-[#ff2d55] transition-all duration-150"
-                    style={{ width: `${hpRatio * 100}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 25-Second Preparation Countdown Alert Pill (Cleanly stacked below Tactical Orders Bar, never overlapping) */}
-          {engine.corePrepTimer > 0 && !engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
-            <div className="flex items-center gap-2 mt-1.5 bg-[#170c06]/95 border border-[#ffd700] px-3 py-1 rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.35)] font-mono text-[10px] sm:text-xs text-[#ffd700] z-20 pointer-events-auto backdrop-blur-md animate-pulse">
-              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#ffd700] shrink-0" />
-              <span className="font-bold text-[#fff48f] tracking-tight">
-                PREPARACIÓN: <strong className="text-[#ffd700] font-black">{Math.ceil(engine.corePrepTimer)}s</strong>
-              </span>
-              <div className="h-3 w-[1px] bg-[#ffd700]/50" />
+              {/* Tutorial Button */}
               <button
-                onClick={() => engine.skipCorePreparation()}
-                className="px-2.5 py-0.5 rounded-lg bg-[#ffd700] hover:bg-[#fff275] text-black font-black text-[9px] sm:text-[10px] flex items-center gap-1 transition-transform active:scale-95 cursor-pointer shrink-0 shadow-sm"
-                title="Iniciar asalto de inmediato"
+                onClick={handleOpenTutorial}
+                className="px-1.5 py-0.5 rounded bg-[#2e170c] hover:bg-[#422110] border border-[#ff7728]/50 text-[#ffbe76] hover:text-white text-[8px] font-mono font-bold flex items-center gap-0.5 cursor-pointer transition-colors shadow-sm"
+                title="Abrir Guía Táctica de Órdenes y Sinergias"
               >
-                <FastForward className="w-3 h-3" />
-                <span>INICIAR</span>
+                <HelpCircle className="w-2.5 h-2.5" />
+                <span>GUÍA</span>
               </button>
+            </div>
+          </div>
+
+          {/* Preparation Countdown & Fortification Deployment Quickbar */}
+          {!engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && engine.mission.type === 'defense' && (
+            <div className="flex items-center gap-1.5 mt-0.5 z-20 pointer-events-auto">
+              {engine.corePrepTimer > 0 && (
+                <div className="flex items-center gap-1.5 bg-[#170c06]/90 border border-[#ffd700]/70 px-2 py-0.5 rounded-lg shadow-sm font-mono text-[9px] text-[#ffd700] backdrop-blur-md">
+                  <Clock className="w-3 h-3 text-[#ffd700] shrink-0 animate-pulse" />
+                  <span className="font-bold text-[#fff48f]">
+                    PREP: <strong className="text-[#ffd700] font-black">{Math.ceil(engine.corePrepTimer)}s</strong>
+                  </span>
+                  <button
+                    onClick={() => engine.skipCorePreparation()}
+                    className="ml-0.5 px-1.5 py-0.2 rounded bg-[#ffd700] hover:bg-[#fff275] text-black font-black text-[8px] flex items-center gap-0.5 cursor-pointer shrink-0"
+                    title="Iniciar asalto de inmediato"
+                  >
+                    <FastForward className="w-2.5 h-2.5" />
+                    <span>YA</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Compact Defense Buttons */}
+              <div className="flex items-center gap-1 bg-[#100704]/80 border border-[#ff7728]/40 px-1.5 py-0.5 rounded-lg backdrop-blur-md">
+                <button
+                  onClick={() => engine.deployDefenseStructure('sentry_turret')}
+                  disabled={engine.scrap < engine.getDefenseCost('sentry_turret')}
+                  className={`px-1.5 py-0.5 rounded border flex items-center gap-1 text-[8px] font-mono font-bold transition-all ${
+                    engine.scrap >= engine.getDefenseCost('sentry_turret')
+                      ? 'bg-[#2b140a] border-[#ff9d42] text-[#ffb454] cursor-pointer'
+                      : 'bg-[#180b06] border-[#381f12] text-[#6b5243] opacity-60 cursor-not-allowed'
+                  }`}
+                  title="Torreta Centinela (60⚙️)"
+                >
+                  <Cpu className="w-2.5 h-2.5 text-[#ff9d42]" />
+                  <span>TORRETA (60⚙️)</span>
+                </button>
+
+                <button
+                  onClick={() => engine.deployDefenseStructure('plasma_mine')}
+                  disabled={engine.scrap < engine.getDefenseCost('plasma_mine')}
+                  className={`px-1.5 py-0.5 rounded border flex items-center gap-1 text-[8px] font-mono font-bold transition-all ${
+                    engine.scrap >= engine.getDefenseCost('plasma_mine')
+                      ? 'bg-[#2b1013] border-[#ff4757] text-[#ff6b81] cursor-pointer'
+                      : 'bg-[#180b06] border-[#381f12] text-[#6b5243] opacity-60 cursor-not-allowed'
+                  }`}
+                  title="Mina de Plasma (35⚙️)"
+                >
+                  <Bomb className="w-2.5 h-2.5 text-[#ff4757]" />
+                  <span>MINA (35⚙️)</span>
+                </button>
+
+                <button
+                  onClick={() => engine.deployDefenseStructure('repair_drone')}
+                  disabled={engine.scrap < engine.getDefenseCost('repair_drone')}
+                  className={`px-1.5 py-0.5 rounded border flex items-center gap-1 text-[8px] font-mono font-bold transition-all ${
+                    engine.scrap >= engine.getDefenseCost('repair_drone')
+                      ? 'bg-[#0f2414] border-[#2ed573] text-[#2ed573] cursor-pointer'
+                      : 'bg-[#180b06] border-[#381f12] text-[#6b5243] opacity-60 cursor-not-allowed'
+                  }`}
+                  title="Dron Reparador (75⚙️)"
+                >
+                  <Activity className="w-2.5 h-2.5 text-[#2ed573]" />
+                  <span>DRON (75⚙️)</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -612,7 +625,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </button>
           </div>
 
-          {/* Minimap Box */}
+          {/* Minimap Box & Tactical Scrap Counter */}
+          <div className="flex items-center gap-1 bg-[#140b07]/90 border border-[#ff7728]/40 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold text-[#ff9d42] shadow-sm">
+            <Wrench className="w-3 h-3 text-[#ff9d42]" />
+            <span>{engine.scrap}</span>
+            <span className="text-[8px] text-[#a3846f]">CHATARRA</span>
+          </div>
+
           <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-[#381f12] shadow-lg bg-black/60 backdrop-blur-sm">
             <canvas ref={minimapCanvasRef} width={64} height={64} className="w-full h-full block" />
           </div>
