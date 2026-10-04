@@ -2,7 +2,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { GameEngine } from '../game/engine';
 import { CHARACTERS } from '../game/characters';
 import { TacticalOrder } from '../types/game';
-import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders, Eye, MapPin, CheckCircle2, Wrench, Bomb, Cpu, Activity } from 'lucide-react';
+import { Shield, Zap, Sparkles, Heart, Crosshair, Pause, Volume2, VolumeX, Flame, Target, Users, HelpCircle, Clock, FastForward, Navigation, Sliders, Eye, MapPin, CheckCircle2, Wrench, Bomb, Cpu, Activity, Compass, Radio, Satellite, Layers, ArrowLeft, ArrowRight, Play } from 'lucide-react';
 import { sound } from '../game/audio';
 import { TacticalTutorialModal } from './TacticalTutorialModal';
 import { PixelCharacterAvatar } from '../game/PixelCharacterAvatar';
@@ -23,7 +23,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenControlSettings
 }) => {
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [previewedCoreId, setPreviewedCoreId] = useState<string | null>(null);
+  const radarCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullMapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Core selection state in Level 1
+  const [focusedCoreId, setFocusedCoreId] = useState<string>(() => {
+    const firstAvailable = engine.cores.find(c => !c.isDefended && c.hp > 0);
+    return firstAvailable ? firstAvailable.id : 'core_norte';
+  });
+  const [viewMode, setViewMode] = useState<'map' | 'live_drone'>('map');
+  const [isFullMapOpen, setIsFullMapOpen] = useState<boolean>(false);
+
   // Auto-open tutorial only ONCE on the very first play session
   const [isFirstTime, setIsFirstTime] = useState<boolean>(() => {
     const seen = localStorage.getItem('sinergia_tutorial_seen');
@@ -54,165 +64,330 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     setIsTutorialOpen(true);
   };
 
-  // Render Tactical Minimap
+  // Handle Escape key to close maps or modals
   useEffect(() => {
-    let animId: number;
-    const renderMinimap = () => {
-      if (minimapCanvasRef.current) {
-        const mmCtx = minimapCanvasRef.current.getContext('2d');
-        if (mmCtx) {
-          const W = minimapCanvasRef.current.width;
-          const H = minimapCanvasRef.current.height;
-          const scaleX = W / engine.mission.worldSize.width;
-          const scaleY = H / engine.mission.worldSize.height;
-
-          mmCtx.clearRect(0, 0, W, H);
-          mmCtx.fillStyle = 'rgba(10, 6, 4, 0.75)';
-          mmCtx.fillRect(0, 0, W, H);
-
-          // Draw Cores (Gold for active, Green for defended, Orange for pending)
-          engine.cores.forEach(c => {
-            if (c.hp > 0) {
-              if (c.isActive) {
-                mmCtx.fillStyle = '#ffd700';
-              } else if (c.isDefended) {
-                mmCtx.fillStyle = '#2ed573';
-              } else {
-                mmCtx.fillStyle = '#ff9d42';
-              }
-              mmCtx.beginPath();
-              mmCtx.arc(c.x * scaleX, c.y * scaleY, c.isActive ? 4.5 : 3, 0, Math.PI * 2);
-              mmCtx.fill();
-              if (c.isActive) {
-                mmCtx.strokeStyle = '#ffffff';
-                mmCtx.lineWidth = 1.2;
-                mmCtx.stroke();
-              }
-            }
-          });
-
-          // Draw Extraction Portal (when open)
-          if (engine.extractionPortal && engine.extractionPortal.isOpen) {
-            const portalPulse = Math.sin(Date.now() * 0.006) * 1.5;
-            mmCtx.fillStyle = '#00f5ff';
-            mmCtx.beginPath();
-            mmCtx.arc(engine.extractionPortal.x * scaleX, engine.extractionPortal.y * scaleY, 5 + portalPulse, 0, Math.PI * 2);
-            mmCtx.fill();
-            mmCtx.strokeStyle = '#ffffff';
-            mmCtx.lineWidth = 1.2;
-            mmCtx.stroke();
-          }
-
-          // Draw Enemies & Golden Martian Cannon Generators
-          engine.enemies.forEach(e => {
-            if (e.type === 'generator') {
-              // --- GOLDEN MARTIAN CANNON / GENERATOR (HIGH VISIBILITY BEACON) ---
-              const time = Date.now() * 0.005;
-              const pulse = 1 + Math.sin(time * 2) * 0.3;
-              
-              // Pulsing Gold Radar Halo
-              mmCtx.save();
-              mmCtx.fillStyle = 'rgba(255, 215, 0, 0.4)';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 7 * pulse, 0, Math.PI * 2);
-              mmCtx.fill();
-
-              // Solid Gold Core Icon
-              mmCtx.fillStyle = '#ffd700';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 4, 0, Math.PI * 2);
-              mmCtx.fill();
-              mmCtx.strokeStyle = '#ffffff';
-              mmCtx.lineWidth = 1.2;
-              mmCtx.stroke();
-              mmCtx.restore();
-            } else if (e.type === 'boss_behemoth') {
-              // --- BOSS BEHEMOTH (PULSING CRIMSON & GOLD TARGET RADAR BEACON) ---
-              const time = Date.now() * 0.006;
-              const pulse = 1 + Math.sin(time * 3) * 0.4;
-
-              mmCtx.save();
-              // Outer danger ring
-              mmCtx.fillStyle = 'rgba(255, 45, 85, 0.45)';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 8 * pulse, 0, Math.PI * 2);
-              mmCtx.fill();
-
-              // High-contrast gold rim
-              mmCtx.strokeStyle = '#ffd700';
-              mmCtx.lineWidth = 1.8;
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 5.5, 0, Math.PI * 2);
-              mmCtx.stroke();
-
-              // Solid crimson core
-              mmCtx.fillStyle = '#ff2d55';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 4, 0, Math.PI * 2);
-              mmCtx.fill();
-
-              // White center pip
-              mmCtx.fillStyle = '#ffffff';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 1.5, 0, Math.PI * 2);
-              mmCtx.fill();
-              mmCtx.restore();
-            } else {
-              mmCtx.fillStyle = '#ff4757';
-              mmCtx.beginPath();
-              mmCtx.arc(e.x * scaleX, e.y * scaleY, 2, 0, Math.PI * 2);
-              mmCtx.fill();
-            }
-          });
-
-          // Draw Escort Titan in Vibrant Emerald Green
-          if (engine.escortTitan && engine.escortTitan.hp > 0) {
-            const time = Date.now() * 0.005;
-            const pulse = 1 + Math.sin(time * 2.5) * 0.35;
-            
-            // Pulsing Emerald Radar Halo
-            mmCtx.save();
-            mmCtx.fillStyle = 'rgba(46, 213, 115, 0.45)';
-            mmCtx.beginPath();
-            mmCtx.arc(engine.escortTitan.x * scaleX, engine.escortTitan.y * scaleY, 7.5 * pulse, 0, Math.PI * 2);
-            mmCtx.fill();
-
-            // Solid Emerald Core Icon with White Rim
-            mmCtx.fillStyle = '#2ed573';
-            mmCtx.beginPath();
-            mmCtx.arc(engine.escortTitan.x * scaleX, engine.escortTitan.y * scaleY, 4.5, 0, Math.PI * 2);
-            mmCtx.fill();
-            mmCtx.strokeStyle = '#ffffff';
-            mmCtx.lineWidth = 1.2;
-            mmCtx.stroke();
-            mmCtx.restore();
-          }
-
-          // Draw Allies
-          engine.allies.forEach(a => {
-            if (a.memberState.isAlive) {
-              mmCtx.fillStyle = a.charDef.avatarColor;
-              mmCtx.beginPath();
-              mmCtx.arc(a.x * scaleX, a.y * scaleY, 2.5, 0, Math.PI * 2);
-              mmCtx.fill();
-            }
-          });
-
-          // Draw Player
-          mmCtx.fillStyle = '#ffffff';
-          mmCtx.beginPath();
-          mmCtx.arc(engine.playerPos.x * scaleX, engine.playerPos.y * scaleY, 3.5, 0, Math.PI * 2);
-          mmCtx.fill();
-          mmCtx.strokeStyle = '#ff9d42';
-          mmCtx.lineWidth = 1;
-          mmCtx.stroke();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isFullMapOpen) {
+          setIsFullMapOpen(false);
+        } else if (engine.mission.type === 'defense' && engine.waitingForCoreSelection && viewMode === 'map') {
+          setViewMode('live_drone');
         }
       }
-      animId = requestAnimationFrame(renderMinimap);
     };
-    animId = requestAnimationFrame(renderMinimap);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullMapOpen, engine, viewMode]);
+
+  // Sync focused core with engine preview camera when in live drone mode
+  useEffect(() => {
+    if (engine.mission.type === 'defense' && engine.waitingForCoreSelection) {
+      if (viewMode === 'live_drone') {
+        engine.previewCore(focusedCoreId);
+      } else {
+        engine.previewCore(null);
+      }
+    }
+  }, [viewMode, focusedCoreId, engine]);
+
+  // Render Tactical Minimaps & Radars with Uniform Aspect Ratio & High Contrast
+  useEffect(() => {
+    let animId: number;
+
+    const drawRadar = (canvas: HTMLCanvasElement, isLarge: boolean, targetCoreId?: string | null) => {
+      const mmCtx = canvas.getContext('2d');
+      if (!mmCtx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+      const worldW = engine.mission.worldSize.width;
+      const worldH = engine.mission.worldSize.height;
+
+      // Keep strict uniform aspect ratio to prevent squashing
+      const padding = isLarge ? 14 : 3;
+      const availW = W - padding * 2;
+      const availH = H - padding * 2;
+      const scale = Math.min(availW / worldW, availH / worldH);
+      const mapW = worldW * scale;
+      const mapH = worldH * scale;
+      const offX = padding + (availW - mapW) / 2;
+      const offY = padding + (availH - mapH) / 2;
+
+      // Deep Space / Terminal Background
+      mmCtx.clearRect(0, 0, W, H);
+      mmCtx.fillStyle = '#060302';
+      mmCtx.fillRect(0, 0, W, H);
+
+      // Sector bounds background
+      mmCtx.fillStyle = '#120704';
+      mmCtx.fillRect(offX, offY, mapW, mapH);
+
+      // Sci-Fi Tactical Grid
+      mmCtx.strokeStyle = 'rgba(255, 119, 40, 0.12)';
+      mmCtx.lineWidth = 1;
+      const gridStep = isLarge ? 34 : 14;
+      for (let x = offX; x <= offX + mapW; x += gridStep) {
+        mmCtx.beginPath();
+        mmCtx.moveTo(x, offY);
+        mmCtx.lineTo(x, offY + mapH);
+        mmCtx.stroke();
+      }
+      for (let y = offY; y <= offY + mapH; y += gridStep) {
+        mmCtx.beginPath();
+        mmCtx.moveTo(offX, y);
+        mmCtx.lineTo(offX + mapW, y);
+        mmCtx.stroke();
+      }
+
+      // Outer Beveled Boundary
+      mmCtx.strokeStyle = 'rgba(255, 157, 66, 0.55)';
+      mmCtx.lineWidth = 1.5;
+      mmCtx.strokeRect(offX, offY, mapW, mapH);
+
+      // Coordinate telemetry marks on large radar
+      if (isLarge) {
+        mmCtx.font = "bold 8.5px 'JetBrains Mono', monospace";
+        mmCtx.fillStyle = 'rgba(255, 180, 84, 0.45)';
+        mmCtx.fillText('MAPA TÁCTICO · 2800×2400', offX + 6, offY + 12);
+        mmCtx.textAlign = 'right';
+        mmCtx.fillText('MARS SECTOR 01', offX + mapW - 6, offY + 12);
+        mmCtx.textAlign = 'left';
+      }
+
+      // Draw Mountains / Topographical Formations
+      engine.mountains.forEach(m => {
+        const mx = offX + m.x * scale;
+        const my = offY + m.y * scale;
+        const rx = m.radiusX * scale;
+        const ry = m.radiusY * scale;
+
+        // Rock elevation shadow
+        mmCtx.fillStyle = 'rgba(40, 12, 6, 0.7)';
+        mmCtx.beginPath();
+        mmCtx.ellipse(mx, my + (isLarge ? 2.5 : 1), rx, ry, m.rotation, 0, Math.PI * 2);
+        mmCtx.fill();
+
+        // Rock surface contour
+        mmCtx.fillStyle = 'rgba(135, 46, 20, 0.65)';
+        mmCtx.beginPath();
+        mmCtx.ellipse(mx, my, rx, ry, m.rotation, 0, Math.PI * 2);
+        mmCtx.fill();
+        mmCtx.strokeStyle = 'rgba(224, 98, 42, 0.5)';
+        mmCtx.lineWidth = 1;
+        mmCtx.stroke();
+      });
+
+      // Draw Sector Zones in Defense Missions
+      if (engine.mission.type === 'defense' && isLarge) {
+        mmCtx.save();
+        mmCtx.setLineDash([4, 4]);
+        engine.cores.forEach(c => {
+          const cx = offX + c.x * scale;
+          const cy = offY + c.y * scale;
+          mmCtx.strokeStyle = 'rgba(255, 180, 84, 0.18)';
+          mmCtx.lineWidth = 1;
+          mmCtx.beginPath();
+          mmCtx.arc(cx, cy, 38, 0, Math.PI * 2);
+          mmCtx.stroke();
+        });
+        mmCtx.restore();
+      }
+
+      // Draw Extraction Portal (Central)
+      if (engine.extractionPortal) {
+        const px = offX + engine.extractionPortal.x * scale;
+        const py = offY + engine.extractionPortal.y * scale;
+        const portalRadius = isLarge ? 9 : 4.5;
+
+        // Swirling energetic vortex
+        mmCtx.fillStyle = engine.extractionPortal.isOpen ? 'rgba(0, 245, 255, 0.25)' : 'rgba(30, 58, 95, 0.25)';
+        mmCtx.beginPath();
+        mmCtx.arc(px, py, portalRadius * 1.5, 0, Math.PI * 2);
+        mmCtx.fill();
+
+        mmCtx.fillStyle = engine.extractionPortal.isOpen ? '#00f5ff' : '#2b5278';
+        mmCtx.beginPath();
+        mmCtx.arc(px, py, portalRadius, 0, Math.PI * 2);
+        mmCtx.fill();
+        mmCtx.strokeStyle = '#ffffff';
+        mmCtx.lineWidth = 1.2;
+        mmCtx.stroke();
+
+        if (isLarge) {
+          mmCtx.font = "bold 9px 'JetBrains Mono', monospace";
+          mmCtx.fillStyle = '#00f5ff';
+          mmCtx.textAlign = 'center';
+          mmCtx.fillText('🌀 PORTAL CENTRAL', px, py + portalRadius + 11);
+        }
+      }
+
+      // Draw Cores
+      engine.cores.forEach(c => {
+        const cx = offX + c.x * scale;
+        const cy = offY + c.y * scale;
+        const isFocused = targetCoreId === c.id || focusedCoreId === c.id;
+        const isDefended = c.isDefended;
+        const isDestroyed = c.hp <= 0 && !isDefended;
+
+        // Concentric radar scan rings for focused or active core
+        if (isFocused || c.isActive) {
+          const pulse = 1 + Math.sin(Date.now() * 0.007) * 0.25;
+          mmCtx.strokeStyle = isFocused ? '#ffd700' : '#ff9d42';
+          mmCtx.lineWidth = 2;
+          mmCtx.beginPath();
+          mmCtx.arc(cx, cy, (isLarge ? 18 : 8) * pulse, 0, Math.PI * 2);
+          mmCtx.stroke();
+
+          // Golden Corner Crosshair Brackets
+          if (isLarge && isFocused) {
+            const bDist = 22;
+            const bArm = 6;
+            mmCtx.strokeStyle = '#ffd700';
+            mmCtx.lineWidth = 2;
+            // Top-left
+            mmCtx.beginPath();
+            mmCtx.moveTo(cx - bDist, cy - bDist + bArm); mmCtx.lineTo(cx - bDist, cy - bDist); mmCtx.lineTo(cx - bDist + bArm, cy - bDist);
+            mmCtx.stroke();
+            // Top-right
+            mmCtx.beginPath();
+            mmCtx.moveTo(cx + bDist - bArm, cy - bDist); mmCtx.lineTo(cx + bDist, cy - bDist); mmCtx.lineTo(cx + bDist, cy - bDist + bArm);
+            mmCtx.stroke();
+            // Bottom-left
+            mmCtx.beginPath();
+            mmCtx.moveTo(cx - bDist, cy + bDist - bArm); mmCtx.lineTo(cx - bDist, cy + bDist); mmCtx.lineTo(cx - bDist + bArm, cy + bDist);
+            mmCtx.stroke();
+            // Bottom-right
+            mmCtx.beginPath();
+            mmCtx.moveTo(cx + bDist - bArm, cy + bDist); mmCtx.lineTo(cx + bDist, cy + bDist); mmCtx.lineTo(cx + bDist, cy + bDist - bArm);
+            mmCtx.stroke();
+          }
+        }
+
+        // Core icon dot
+        const dotRadius = isLarge ? (isFocused ? 8.5 : 6.5) : 4.5;
+        mmCtx.fillStyle = isDefended ? '#2ed573' : isDestroyed ? '#ff4757' : (isFocused || c.isActive ? '#ffd700' : '#ff7728');
+        mmCtx.beginPath();
+        mmCtx.arc(cx, cy, dotRadius, 0, Math.PI * 2);
+        mmCtx.fill();
+        mmCtx.strokeStyle = '#ffffff';
+        mmCtx.lineWidth = 1.4;
+        mmCtx.stroke();
+
+        // Sector Badge & Labels
+        if (isLarge) {
+          mmCtx.font = "bold 9.5px 'JetBrains Mono', monospace";
+          mmCtx.fillStyle = isFocused ? '#ffd700' : (isDefended ? '#2ed573' : (isDestroyed ? '#ff4757' : '#ffffff'));
+          mmCtx.textAlign = 'center';
+          mmCtx.fillText(`[S${c.sectorIndex}] ${c.name}`, cx, cy - (isFocused ? 14 : 10));
+
+          mmCtx.font = "bold 8px 'JetBrains Mono', monospace";
+          mmCtx.fillStyle = isDefended ? '#2ed573' : (isFocused ? '#ffd700' : '#ff9d42');
+          mmCtx.fillText(isDefended ? '✓ ASEGURADO' : isDestroyed ? '✕ CAÍDO' : (isFocused ? '★ ENFOCADO' : 'DISPONIBLE'), cx, cy + dotRadius + 10);
+        }
+      });
+
+      // Draw Enemies & Generators & Bosses
+      engine.enemies.forEach(e => {
+        const ex = offX + e.x * scale;
+        const ey = offY + e.y * scale;
+        if (e.type === 'generator') {
+          mmCtx.fillStyle = '#ffd700';
+          mmCtx.beginPath();
+          mmCtx.arc(ex, ey, isLarge ? 6.5 : 3.5, 0, Math.PI * 2);
+          mmCtx.fill();
+          mmCtx.strokeStyle = '#ffffff';
+          mmCtx.lineWidth = 1;
+          mmCtx.stroke();
+        } else if (e.type === 'boss_behemoth') {
+          mmCtx.fillStyle = '#ff2d55';
+          mmCtx.beginPath();
+          mmCtx.arc(ex, ey, isLarge ? 8.5 : 5, 0, Math.PI * 2);
+          mmCtx.fill();
+          mmCtx.strokeStyle = '#ffffff';
+          mmCtx.lineWidth = 1.5;
+          mmCtx.stroke();
+        } else {
+          mmCtx.fillStyle = '#ff4757';
+          mmCtx.beginPath();
+          mmCtx.arc(ex, ey, isLarge ? 3 : 2, 0, Math.PI * 2);
+          mmCtx.fill();
+        }
+      });
+
+      // Draw Allies
+      engine.allies.forEach(a => {
+        if (a.memberState.isAlive) {
+          mmCtx.fillStyle = a.charDef.avatarColor || '#4dffc7';
+          mmCtx.beginPath();
+          mmCtx.arc(offX + a.x * scale, offY + a.y * scale, isLarge ? 4 : 2.5, 0, Math.PI * 2);
+          mmCtx.fill();
+        }
+      });
+
+      // Draw Player / Squad Position
+      const plx = offX + engine.playerPos.x * scale;
+      const ply = offY + engine.playerPos.y * scale;
+
+      // Sonar Pulse
+      const ping = ((Date.now() * 0.035) % (isLarge ? 24 : 12));
+      mmCtx.strokeStyle = 'rgba(77, 255, 199, ' + (1 - ping / (isLarge ? 24 : 12)) + ')';
+      mmCtx.lineWidth = 1.5;
+      mmCtx.beginPath();
+      mmCtx.arc(plx, ply, ping, 0, Math.PI * 2);
+      mmCtx.stroke();
+
+      // Player Dot
+      mmCtx.fillStyle = '#4dffc7';
+      mmCtx.beginPath();
+      mmCtx.arc(plx, ply, isLarge ? 6 : 3.5, 0, Math.PI * 2);
+      mmCtx.fill();
+      mmCtx.strokeStyle = '#ffffff';
+      mmCtx.lineWidth = 1.5;
+      mmCtx.stroke();
+
+      if (isLarge) {
+        mmCtx.font = "bold 9px 'JetBrains Mono', monospace";
+        mmCtx.fillStyle = '#4dffc7';
+        mmCtx.textAlign = 'center';
+        mmCtx.fillText('★ TU ESCUADRÓN', plx, ply + 12);
+      }
+
+      // Radar Sweep Beam
+      if (isLarge) {
+        const sweepAngle = (Date.now() * 0.002) % (Math.PI * 2);
+        const sweepRadius = Math.max(mapW, mapH) * 0.7;
+        const centerX = offX + mapW / 2;
+        const centerY = offY + mapH / 2;
+
+        mmCtx.save();
+        mmCtx.beginPath();
+        mmCtx.moveTo(centerX, centerY);
+        mmCtx.arc(centerX, centerY, sweepRadius, sweepAngle, sweepAngle + 0.3);
+        mmCtx.closePath();
+        const sweepGrad = mmCtx.createRadialGradient(centerX, centerY, 0, centerX, centerY, sweepRadius);
+        sweepGrad.addColorStop(0, 'rgba(77, 255, 199, 0.15)');
+        sweepGrad.addColorStop(1, 'rgba(77, 255, 199, 0)');
+        mmCtx.fillStyle = sweepGrad;
+        mmCtx.fill();
+        mmCtx.restore();
+      }
+    };
+
+    const render = () => {
+      if (minimapCanvasRef.current) {
+        drawRadar(minimapCanvasRef.current, false);
+      }
+      if (radarCanvasRef.current) {
+        drawRadar(radarCanvasRef.current, true, focusedCoreId);
+      }
+      if (fullMapCanvasRef.current) {
+        drawRadar(fullMapCanvasRef.current, true, focusedCoreId);
+      }
+      animId = requestAnimationFrame(render);
+    };
+
+    animId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animId);
-  }, [engine]);
+  }, [engine, focusedCoreId, viewMode, isFullMapOpen]);
 
   const leaderState = engine.squadMembers[0];
   const leaderDef = CHARACTERS.find(c => c.id === leaderState.defId)!;
@@ -593,6 +768,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {/* Top Right: Minimap & Controls/Pause/Mute */}
         <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
           <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                sound.playButtonClick();
+                setIsFullMapOpen(true);
+              }}
+              className="px-2 py-1 bg-[#180d07]/90 hover:bg-[#2b170c] active:scale-95 border border-[#ff9d42]/60 hover:border-[#ffd700] rounded-lg text-[#ffd700] transition-all cursor-pointer flex items-center gap-1 text-[10px] font-mono font-bold shadow-sm"
+              title="Abrir Mapa Táctico Completo del Sector"
+            >
+              <Navigation className="w-3 h-3" />
+              <span>MAPA</span>
+            </button>
+
             {onOpenControlSettings && (
               <button
                 onClick={() => {
@@ -632,85 +819,256 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <span className="text-[8px] text-[#a3846f]">CHATARRA</span>
           </div>
 
-          <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-[#381f12] shadow-lg bg-black/60 backdrop-blur-sm">
+          <button
+            onClick={() => {
+              sound.playButtonClick();
+              setIsFullMapOpen(true);
+            }}
+            className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 border-[#ff9d42]/60 hover:border-[#ffd700] shadow-lg bg-black/75 backdrop-blur-sm group cursor-pointer transition-all active:scale-95"
+            title="Toca para expandir el Mapa Táctico"
+          >
             <canvas ref={minimapCanvasRef} width={64} height={64} className="w-full h-full block" />
-          </div>
+            <div className="absolute inset-x-0 bottom-0 bg-black/85 text-[7px] font-mono text-[#ffd700] text-center font-bold tracking-tighter py-0.2">
+              VER MAPA
+            </div>
+          </button>
         </div>
       </div>
 
-      {/* Core Selection Modal in Defense Missions */}
-      {engine.mission.type === 'defense' && engine.waitingForCoreSelection && !engine.isGameOver && !engine.isVictory && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center pointer-events-auto p-3 sm:p-5 z-50 select-none animate-in fade-in duration-200">
-          <div className="w-full max-w-2xl bg-gradient-to-b from-[#1c0d06]/95 via-[#120703]/95 to-[#0a0402]/95 border-2 border-[#ff7728] rounded-2xl p-4 sm:p-6 shadow-[0_0_50px_rgba(255,119,40,0.35)] flex flex-col items-center text-center">
-            
-            {/* Header */}
-            <div className="flex items-center gap-2 sm:gap-3 mb-2">
-              <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#ff7728]/20 border border-[#ff7728] flex items-center justify-center text-[#ff9d42] shadow-[0_0_15px_rgba(255,119,40,0.4)]">
-                <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
-              </div>
-              <div className="text-left">
-                <h2 className="text-base sm:text-lg font-black font-mono tracking-wider text-[#ffb454] uppercase">
-                  SELECCIONA EL NÚCLEO A DEFENDER
-                </h2>
-                <p className="text-[10px] sm:text-xs text-[#c9a78f]">
-                  Haz clic en <strong className="text-[#ffd700]">Ver en mapa</strong> para enfocar la cámara en cada sector antes de decidir.
-                </p>
+      {/* 1. Live Drone Reconnaissance Camera View (When user toggled to view in 3D ground) */}
+      {engine.mission.type === 'defense' && engine.waitingForCoreSelection && viewMode === 'live_drone' && !engine.isGameOver && !engine.isVictory && (() => {
+        const previewedCore = engine.cores.find(c => c.id === focusedCoreId) || engine.cores[0];
+        const distM = previewedCore ? Math.round(Math.hypot(previewedCore.x - engine.playerPos.x, previewedCore.y - engine.playerPos.y) / 15) : 0;
+
+        return (
+          <>
+            {/* Top Notification Banner */}
+            <div className="fixed top-3 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-50 pointer-events-auto bg-[#140b07]/95 border-2 border-[#ffd700] px-4 py-2 rounded-2xl shadow-[0_0_30px_rgba(255,215,0,0.35)] backdrop-blur-md flex items-center gap-3 text-xs font-mono text-[#ffd700] animate-in fade-in slide-in-from-top-2 duration-200">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#ffd700] animate-ping shrink-0" />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2">
+                <span className="font-bold text-white flex items-center gap-1.5">
+                  <Satellite className="w-3.5 h-3.5 text-[#ffd700]" /> CÁMARA DE RECONOCIMIENTO EN VIVO:
+                </span>
+                <span className="text-[#ffd700] font-black">
+                  {previewedCore?.name} (SECTOR {previewedCore?.sectorIndex})
+                </span>
               </div>
             </div>
 
-            {/* Preview Status Banner */}
-            {previewedCoreId && (
-              <div className="w-full mb-3 py-1.5 px-3 bg-[#ff7728]/15 border border-[#ff9d42]/60 rounded-xl flex items-center justify-between text-[11px] font-mono text-[#ffb454]">
-                <div className="flex items-center gap-1.5">
-                  <Eye className="w-3.5 h-3.5 animate-pulse text-[#ffd700]" />
-                  <span>
-                    Enfocando cámara en: <strong className="text-white">{engine.cores.find(c => c.id === previewedCoreId)?.name}</strong>
-                  </span>
+            {/* Drone Recon HUD Reticle Overlay on Canvas */}
+            <div className="fixed inset-0 pointer-events-none z-30 flex items-center justify-center">
+              <div className="relative w-48 h-48 sm:w-64 sm:h-64 border border-[#ffd700]/30 rounded-full animate-pulse flex items-center justify-center">
+                <div className="w-full h-px bg-[#ffd700]/25 absolute inset-x-0" />
+                <div className="h-full w-px bg-[#ffd700]/25 absolute inset-y-0" />
+                <div className="w-24 h-24 border border-[#ffd700]/60 rounded-full" />
+                <div className="absolute top-2 right-2 text-[9px] font-mono text-[#ffd700]/80">
+                  ALT 45m · LOCK ON
                 </div>
+              </div>
+            </div>
+
+            {/* Bottom Reconnaissance Dock */}
+            <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 max-w-xl w-full z-50 pointer-events-auto bg-gradient-to-b from-[#1c0f08]/95 to-[#100805]/95 border-2 border-[#ffd700] rounded-2xl p-3 sm:p-4 shadow-[0_0_40px_rgba(255,215,0,0.4)] backdrop-blur-md flex flex-col gap-2.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+              <div className="flex items-center justify-between pb-1.5 border-b border-[#381f12]">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-[#ffd700]/20 border border-[#ffd700] flex items-center justify-center text-[#ffd700] shrink-0">
+                    <Eye className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-[9px] font-mono text-[#a3846f] uppercase font-bold">Cámara centrada en sector 0{previewedCore?.sectorIndex}</div>
+                    <div className="text-sm font-black font-mono text-white">{previewedCore?.name}</div>
+                  </div>
+                </div>
+                <div className="text-right font-mono text-[10px]">
+                  <div className="text-[#ffd700] font-bold">Distancia: {distM}m</div>
+                  <div className="text-[#2ed573]">Salud: {previewedCore?.hp}/{previewedCore?.maxHp} HP</div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {/* Previous Core */}
                 <button
+                  type="button"
                   onClick={() => {
-                    setPreviewedCoreId(null);
-                    engine.previewCore(null);
+                    sound.playButtonClick();
+                    const unDefended = engine.cores.filter(c => !c.isDefended && c.hp > 0);
+                    const curIdx = unDefended.findIndex(c => c.id === focusedCoreId);
+                    const prev = unDefended[(curIdx - 1 + unDefended.length) % unDefended.length];
+                    setFocusedCoreId(prev.id);
                   }}
-                  className="text-[10px] px-2 py-0.5 bg-[#2a140b] hover:bg-[#3d1d0e] border border-[#ff7728]/50 rounded text-[#ffd700] cursor-pointer transition-colors"
+                  className="px-2.5 py-2 bg-[#251208] hover:bg-[#381b0c] active:scale-95 border border-[#ff7728]/50 text-[#ffb454] rounded-xl font-mono text-xs font-bold transition-all cursor-pointer"
+                  title="Enfocar núcleo anterior"
                 >
-                  Volver al jugador
+                  ◀
+                </button>
+
+                {/* Return to Sector Map */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButtonClick();
+                    setViewMode('map');
+                  }}
+                  className="px-3 py-2 bg-[#24130b] hover:bg-[#381d11] active:scale-95 border border-[#ff9d42] text-[#ffd700] hover:text-white rounded-xl font-mono text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-md"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  <span>VER MAPA TÁCTICO</span>
+                </button>
+
+                {/* Commit Defend Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButtonClick();
+                    if (previewedCore) {
+                      engine.selectCoreToDefend(previewedCore.id);
+                    }
+                  }}
+                  className="flex-1 py-2 px-3 bg-gradient-to-r from-[#ff7728] via-[#ffd700] to-[#ff7728] hover:brightness-110 active:scale-95 text-black font-black text-xs font-mono tracking-wider rounded-xl shadow-[0_0_20px_rgba(255,215,0,0.4)] flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                >
+                  <Shield className="w-4 h-4 fill-black" />
+                  <span>DEFENDER ESTE NÚCLEO (25s PREP)</span>
+                </button>
+
+                {/* Next Core */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playButtonClick();
+                    const unDefended = engine.cores.filter(c => !c.isDefended && c.hp > 0);
+                    const curIdx = unDefended.findIndex(c => c.id === focusedCoreId);
+                    const next = unDefended[(curIdx + 1) % unDefended.length];
+                    setFocusedCoreId(next.id);
+                  }}
+                  className="px-2.5 py-2 bg-[#251208] hover:bg-[#381b0c] active:scale-95 border border-[#ff7728]/50 text-[#ffb454] rounded-xl font-mono text-xs font-bold transition-all cursor-pointer"
+                  title="Enfocar siguiente núcleo"
+                >
+                  ▶
                 </button>
               </div>
-            )}
+            </div>
+          </>
+        );
+      })()}
+
+      {/* 2. Full Core Selection Terminal (Shown with interactive tactical map in center) */}
+      {engine.mission.type === 'defense' && engine.waitingForCoreSelection && viewMode === 'map' && !engine.isGameOver && !engine.isVictory && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center pointer-events-auto p-2 sm:p-4 z-50 select-none animate-in fade-in duration-200">
+          <div className="relative w-full max-w-2xl bg-gradient-to-b from-[#1c0d06]/98 via-[#120703]/98 to-[#0a0402]/98 border-2 border-[#ff7728] rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-[0_0_60px_rgba(255,119,40,0.4)] flex flex-col items-center text-center max-h-[88vh] overflow-y-auto">
+            
+            {/* Absolute Floating Close Button */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButtonClick();
+                setViewMode('live_drone');
+              }}
+              className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#ff4757] hover:bg-[#ff6b81] active:scale-90 text-white font-black text-sm flex items-center justify-center shadow-lg border-2 border-white/80 cursor-pointer z-50 transition-all"
+              title="Cerrar Mapa y Ver Terreno"
+            >
+              ✕
+            </button>
+
+            {/* Header */}
+            <div className="flex items-center justify-between w-full pb-2 mb-2 border-b border-[#381f12] pr-10">
+              <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#ff7728]/20 border border-[#ff7728] flex items-center justify-center text-[#ff9d42] shadow-[0_0_15px_rgba(255,119,40,0.4)] shrink-0">
+                  <Navigation className="w-4 h-4 text-[#ff9d42]" />
+                </div>
+                <div className="text-left min-w-0">
+                  <h2 className="text-xs sm:text-sm font-black font-mono tracking-wider text-[#ffb454] uppercase truncate">
+                    MAPA TÁCTICO · PLANICIE ROJA
+                  </h2>
+                  <p className="text-[9px] sm:text-[10px] font-mono text-[#c9a78f] truncate">
+                    Toca un sector o pulsa defender abajo.
+                  </p>
+                </div>
+              </div>
+
+              {/* Mode switch to live drone */}
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playButtonClick();
+                  setViewMode('live_drone');
+                }}
+                className="px-2.5 py-1.5 bg-[#ff4757] hover:bg-[#ff6b81] active:scale-95 text-white rounded-xl text-[10px] font-mono font-bold flex items-center gap-1 transition-all shadow-md shrink-0 cursor-pointer"
+                title="Cerrar el mapa y volar cámara al terreno"
+              >
+                <span>✕ CERRAR MAPA</span>
+              </button>
+            </div>
+
+            {/* Interactive Radar Map of Level 1 Battlefield */}
+            <div className="w-full bg-[#080402] border-2 border-[#ff7728]/60 rounded-xl p-1.5 mb-2 shadow-[inset_0_0_30px_rgba(0,0,0,0.8)] text-left flex flex-col gap-1">
+              <div className="flex items-center justify-between text-[9px] font-mono text-[#ffb454] px-1">
+                <span className="flex items-center gap-1 font-bold">
+                  <Radio className="w-3 h-3 text-[#ff9d42] animate-pulse" /> Reconocimiento Orbital (2800×2400)
+                </span>
+                <span className="text-[9px] text-[#ffd700]">Toca cualquier núcleo para enfocarlo</span>
+              </div>
+              <div className="relative w-full h-[120px] sm:h-[150px] rounded-lg overflow-hidden border border-[#2d180f] bg-black shadow-inner">
+                <canvas
+                  ref={radarCanvasRef}
+                  width={540}
+                  height={150}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const clickX = ((e.clientX - rect.left) / rect.width) * engine.mission.worldSize.width;
+                    const clickY = ((e.clientY - rect.top) / rect.height) * engine.mission.worldSize.height;
+                    let closest: any = null;
+                    let minDist = 600;
+                    engine.cores.forEach(c => {
+                      const d = Math.hypot(c.x - clickX, c.y - clickY);
+                      if (d < minDist) {
+                        minDist = d;
+                        closest = c;
+                      }
+                    });
+                    if (closest && !closest.isDefended && closest.hp > 0) {
+                      sound.playButtonClick();
+                      setFocusedCoreId(closest.id);
+                    }
+                  }}
+                  className="w-full h-full block cursor-pointer"
+                />
+              </div>
+            </div>
 
             {/* Cores Grid */}
-            <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-3 my-1">
+            <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
               {engine.cores.map((core) => {
+                const isSelected = focusedCoreId === core.id;
                 const isDefended = core.isDefended;
                 const isDestroyed = core.hp <= 0;
-                const isPreviewing = previewedCoreId === core.id;
                 const distM = Math.round(Math.hypot(core.x - engine.playerPos.x, core.y - engine.playerPos.y) / 15);
                 const hpPercent = Math.max(0, Math.min(100, (core.hp / core.maxHp) * 100));
 
                 return (
                   <div
                     key={core.id}
-                    onMouseEnter={() => {
+                    onClick={() => {
                       if (!isDefended && !isDestroyed) {
-                        setPreviewedCoreId(core.id);
-                        engine.previewCore(core.id);
+                        sound.playButtonClick();
+                        setFocusedCoreId(core.id);
                       }
                     }}
-                    className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all ${
+                    className={`p-2.5 rounded-xl border-2 text-left flex flex-col justify-between transition-all cursor-pointer ${
                       isDefended
-                        ? 'bg-[#0a1f11]/90 border-[#2ed573]/60 opacity-85'
+                        ? 'bg-[#0a1f11]/90 border-[#2ed573]/60 opacity-85 cursor-default'
                         : isDestroyed
-                        ? 'bg-[#290d0e]/90 border-[#ff4757]/40 opacity-60'
-                        : isPreviewing
-                        ? 'bg-[#2b140a] border-[#ffd700] shadow-[0_0_20px_rgba(255,215,0,0.35)] scale-[1.02]'
-                        : 'bg-[#1e0e07] hover:bg-[#2a140a] border-[#ff7728]/70 hover:border-[#ffd700] shadow-md'
+                        ? 'bg-[#290d0e]/90 border-[#ff4757]/40 opacity-60 cursor-default'
+                        : isSelected
+                        ? 'bg-gradient-to-b from-[#2d160b] to-[#1c0d06] border-[#ffd700] shadow-[0_0_20px_rgba(255,215,0,0.3)]'
+                        : 'bg-[#1a0c06] hover:bg-[#251209] border-[#ff7728]/50 hover:border-[#ffd700]/70'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-black/40 text-[#ffb454] border border-[#ff7728]/30">
-                          SECTOR {core.sectorIndex}
+                        <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-black border ${
+                          isSelected ? 'bg-[#ffd700] text-black border-[#ffd700]' : 'bg-black/50 text-[#ffb454] border-[#ff7728]/30'
+                        }`}>
+                          SECTOR 0{core.sectorIndex}
                         </span>
                         {isDefended ? (
                           <span className="text-[9px] font-bold text-[#2ed573] flex items-center gap-0.5 font-mono">
@@ -721,25 +1079,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             ✕ CAÍDO
                           </span>
                         ) : (
-                          <span className="text-[9px] font-mono text-[#a3846f] flex items-center gap-0.5">
+                          <span className="text-[9px] font-mono text-[#ffd700] flex items-center gap-0.5 font-bold">
                             <MapPin className="w-2.5 h-2.5 text-[#ff9d42]" /> {distM}m
                           </span>
                         )}
                       </div>
 
-                      <div className="font-bold text-xs sm:text-sm text-[#fdf3ec] font-mono truncate">
+                      <div className="font-bold text-xs text-[#fdf3ec] font-mono truncate">
                         {core.name}
                       </div>
 
                       {/* Health bar */}
-                      <div className="mt-2">
+                      <div className="mt-1.5">
                         <div className="flex items-center justify-between text-[9px] font-mono text-[#c9a78f] mb-0.5">
-                          <span>Salud:</span>
+                          <span>Integridad:</span>
                           <span className={core.hp > 150 ? 'text-[#2ed573] font-bold' : 'text-[#ff4757] font-bold'}>
-                            {Math.round(core.hp)}/{core.maxHp}
+                            {Math.round(core.hp)}/{core.maxHp} HP
                           </span>
                         </div>
-                        <div className="w-full h-1.5 bg-black/60 rounded-full overflow-hidden border border-white/10">
+                        <div className="w-full h-1 bg-black/60 rounded-full overflow-hidden border border-white/10">
                           <div
                             className={`h-full transition-all duration-300 ${
                               isDefended ? 'bg-[#2ed573]' : core.hp > 150 ? 'bg-[#ff9d42]' : 'bg-[#ff4757]'
@@ -751,44 +1109,38 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     </div>
 
                     {/* Actions */}
-                    <div className="mt-3 flex flex-col gap-1.5">
+                    <div className="mt-2 flex flex-col gap-1">
                       {!isDefended && !isDestroyed ? (
-                        <>
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (isPreviewing) {
-                                setPreviewedCoreId(null);
-                                engine.previewCore(null);
-                              } else {
-                                setPreviewedCoreId(core.id);
-                                engine.previewCore(core.id);
-                              }
+                              sound.playButtonClick();
+                              setFocusedCoreId(core.id);
+                              setViewMode('live_drone');
                             }}
-                            className={`w-full py-1 px-2 rounded-lg font-mono text-[10px] font-semibold flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
-                              isPreviewing
-                                ? 'bg-[#ff7728]/30 border-[#ffd700] text-[#ffd700]'
-                                : 'bg-[#180b05] hover:bg-[#2b140a] border-[#ff7728]/40 text-[#c9a78f] hover:text-white'
-                            }`}
+                            className="flex-1 py-1 px-1.5 rounded-lg font-mono text-[9px] font-bold flex items-center justify-center gap-1 border border-[#ff9d42]/70 bg-[#251208] hover:bg-[#381a0b] active:scale-95 text-[#ffd700] transition-all cursor-pointer shadow-sm"
+                            title="Ver en terreno con cámara de dron"
                           >
                             <Eye className="w-3 h-3" />
-                            {isPreviewing ? 'Cámara enfocada' : 'Ver en mapa'}
+                            <span>Ver Terreno</span>
                           </button>
 
                           <button
                             type="button"
-                            onClick={() => {
-                              setPreviewedCoreId(null);
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sound.playButtonClick();
                               engine.selectCoreToDefend(core.id);
                             }}
-                            className="w-full py-1.5 px-2 bg-gradient-to-r from-[#ff7728] to-[#ffd700] hover:brightness-110 active:scale-95 text-black font-black text-[10px] sm:text-[11px] text-center rounded-lg font-mono tracking-wider shadow-[0_0_12px_rgba(255,157,66,0.3)] cursor-pointer transition-all"
+                            className="flex-1 py-1 px-1.5 bg-gradient-to-r from-[#ff7728] to-[#ffd700] hover:brightness-110 active:scale-95 text-black font-black text-[9px] text-center rounded-lg font-mono tracking-wider shadow-[0_0_10px_rgba(255,157,66,0.3)] cursor-pointer transition-all"
                           >
-                            DEFENDER (25s PREP)
+                            DEFENDER
                           </button>
-                        </>
+                        </div>
                       ) : (
-                        <div className="py-1 text-center font-mono text-[10px] text-[#715444]">
+                        <div className="py-0.5 text-center font-mono text-[9px] text-[#715444]">
                           {isDefended ? 'Sector completado' : 'Núcleo inoperativo'}
                         </div>
                       )}
@@ -798,10 +1150,135 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               })}
             </div>
 
-            {/* Hint footer */}
-            <p className="text-[10px] text-[#a3846f] mt-3 font-mono">
-              ★ Al activar la defensa, tendrás <span className="text-[#ffd700] font-bold">25 segundos</span> para posicionar a tu escuadrón antes de la primera oleada.
-            </p>
+            {/* Bottom Primary Action Bar */}
+            {(() => {
+              const activeFocus = engine.cores.find(c => c.id === focusedCoreId) || engine.cores[0];
+              const isDefended = activeFocus.isDefended;
+              const isDestroyed = activeFocus.hp <= 0;
+
+              return (
+                <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 border-t border-[#381f12]">
+                  <div className="text-left font-mono text-[10px] sm:text-[11px] text-[#c9a78f]">
+                    <span>Enfocado: </span>
+                    <strong className="text-white font-bold">{activeFocus.name}</strong>
+                    <span className="text-[#a3846f]"> · 2 Oleadas (25s prep)</span>
+                  </div>
+
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playButtonClick();
+                        setViewMode('live_drone');
+                      }}
+                      className="flex-1 sm:flex-none px-3 py-1.5 bg-[#25130b] hover:bg-[#381c10] border border-[#ff9d42] text-[#ffd700] rounded-xl font-mono text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <span>✕ CERRAR MAPA</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isDefended || isDestroyed}
+                      onClick={() => {
+                        sound.playButtonClick();
+                        engine.selectCoreToDefend(activeFocus.id);
+                      }}
+                      className={`flex-1 sm:flex-none px-4 py-1.5 font-black font-mono text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 tracking-wider transition-all ${
+                        !isDefended && !isDestroyed
+                          ? 'bg-gradient-to-r from-[#ff7728] via-[#ffd700] to-[#ff7728] hover:brightness-110 active:scale-95 text-black shadow-[0_0_25px_rgba(255,215,0,0.4)] cursor-pointer'
+                          : 'bg-[#1c0f08] border border-[#381f12] text-[#6b5243] cursor-not-allowed'
+                      }`}
+                    >
+                      <Shield className="w-4 h-4 fill-black" />
+                      <span>INICIAR DEFENSA (25s)</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Fullscreen Tactical Sector Holo-Map Modal (Can be opened anytime in battle) */}
+      {isFullMapOpen && (
+        <div
+          className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 z-50 select-none animate-in fade-in duration-200 pointer-events-auto"
+          onClick={() => setIsFullMapOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-lg max-h-[88vh] bg-gradient-to-b from-[#180e08] to-[#0e0704] border-2 border-[#ffd700] rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-[0_0_50px_rgba(255,215,0,0.35)] flex flex-col gap-2.5 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Absolute Floating Red Close Button */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButtonClick();
+                setIsFullMapOpen(false);
+              }}
+              className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-[#ff4757] hover:bg-[#ff6b81] active:scale-90 text-white font-black text-sm flex items-center justify-center shadow-lg border-2 border-white/80 cursor-pointer z-50 transition-all"
+              title="Cerrar Mapa Táctico"
+            >
+              ✕
+            </button>
+
+            {/* Header */}
+            <div className="flex items-center gap-2 pr-10 pb-2 border-b border-[#381f12]">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#ffd700]/20 border border-[#ffd700] flex items-center justify-center text-[#ffd700] shrink-0">
+                <Navigation className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-xs sm:text-sm font-black font-mono text-[#ffd700] uppercase tracking-wider truncate">
+                  RECONOCIMIENTO ORBITAL · MAPA
+                </h2>
+                <p className="text-[9px] sm:text-[10px] font-mono text-[#a3846f] truncate">{engine.mission.title}</p>
+              </div>
+            </div>
+
+            {/* Map Canvas (Adaptive height: shrinks cleanly on smaller screens) */}
+            <div className="w-full h-[150px] sm:h-[190px] md:h-[230px] rounded-xl overflow-hidden border-2 border-[#381f12] bg-black shrink-0">
+              <canvas
+                ref={fullMapCanvasRef}
+                width={540}
+                height={230}
+                className="w-full h-full block cursor-pointer"
+                onClick={() => setIsFullMapOpen(false)}
+                title="Toca para cerrar o pulsa el botón de abajo"
+              />
+            </div>
+
+            {/* Legend */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[9px] sm:text-[10px] bg-[#120a06] p-1.5 sm:p-2 rounded-xl border border-[#2d160c]">
+              <div className="flex items-center gap-1 text-[#4dffc7]">
+                <span className="w-2 h-2 rounded-full bg-[#4dffc7] shrink-0" />
+                <span className="truncate">Tu Escuadrón</span>
+              </div>
+              <div className="flex items-center gap-1 text-[#ffd700]">
+                <span className="w-2 h-2 rounded-full bg-[#ffd700] shrink-0" />
+                <span className="truncate">Núcleo/Objetivo</span>
+              </div>
+              <div className="flex items-center gap-1 text-[#00f5ff]">
+                <span className="w-2 h-2 rounded-full bg-[#00f5ff] shrink-0" />
+                <span className="truncate">Portal Salida</span>
+              </div>
+              <div className="flex items-center gap-1 text-[#ff4757]">
+                <span className="w-2 h-2 rounded-full bg-[#ff4757] shrink-0" />
+                <span className="truncate">Hostiles</span>
+              </div>
+            </div>
+
+            {/* Prominent Bottom Close Button */}
+            <button
+              type="button"
+              onClick={() => {
+                sound.playButtonClick();
+                setIsFullMapOpen(false);
+              }}
+              className="w-full py-2 bg-gradient-to-r from-[#ff4757] to-[#e84118] hover:brightness-110 active:scale-95 text-white font-black font-mono text-xs tracking-wider rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            >
+              <span>✕ CERRAR MAPA (VOLVER AL COMBATE)</span>
+            </button>
           </div>
         </div>
       )}

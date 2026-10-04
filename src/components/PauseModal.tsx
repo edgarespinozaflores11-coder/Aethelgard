@@ -53,15 +53,28 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 select-none">
-        <div className="w-full max-w-md bg-[#120a06] border border-[#3d2416] rounded-3xl p-5 sm:p-6 shadow-2xl text-center flex flex-col items-center max-h-[92vh] overflow-y-auto">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-4 select-none animate-in fade-in duration-200">
+        <div className="relative w-full max-w-md bg-gradient-to-b from-[#180e08] to-[#0e0704] border-2 border-[#3d2416] rounded-3xl p-5 sm:p-6 shadow-[0_0_50px_rgba(0,0,0,0.9)] text-center flex flex-col items-center max-h-[92vh] overflow-y-auto">
+          {/* Top Holographic Chamfers */}
+          <div className="absolute top-2.5 left-4 text-[9px] font-mono tracking-widest text-[#a3846f]/60 uppercase">
+            ESTADO TÁCTICO // PAUSA_ACTIVA
+          </div>
+          <div className="absolute top-2.5 right-4 flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#ff9d42] animate-pulse" />
+            <span className="text-[9px] font-mono tracking-wider text-[#ffb454] uppercase font-bold">
+              STANDBY
+            </span>
+          </div>
+
           {/* Header */}
-          <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wider text-[#fdf3ec] mb-1">
-            Misión Pausada
-          </h2>
-          <p className="text-[11px] font-mono text-[#a3846f] mb-4">
-            Planeta Aethelgard · Red Táctica En Espera
-          </p>
+          <div className="mt-2 mb-4">
+            <h2 className="text-lg sm:text-xl font-black uppercase tracking-wider text-[#fdf3ec]">
+              Misión Pausada
+            </h2>
+            <p className="text-[11px] font-mono text-[#ffb454]">
+              Planeta Aethelgard · Red Táctica En Espera
+            </p>
+          </div>
 
           {/* Navigation Tabs */}
           <div className="w-full grid grid-cols-2 gap-2 mb-4">

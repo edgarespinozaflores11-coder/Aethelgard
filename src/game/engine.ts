@@ -54,6 +54,10 @@ export interface EnemyEntity {
   flashTimer: number;
   shieldHp?: number;
   maxShieldHp?: number;
+  isKamikaze?: boolean;
+  fuseArmed?: boolean;
+  fuseTimer?: number;
+  hasDetonated?: boolean;
 }
 
 export interface PlacedStructure {
@@ -206,6 +210,7 @@ export class GameEngine {
   // Camera & Viewport
   public camera = { x: 1400, y: 1200 };
   public cameraTarget: { x: number; y: number } | null = null;
+  public previewedCoreId: string | null = null;
   public screenShake = 0;
   public globalTime = 0;
 
@@ -523,20 +528,27 @@ export class GameEngine {
 
   // --- Player Selecting Core to Defend ---
   public previewCore(coreId: string | null) {
+    this.previewedCoreId = coreId;
     if (!coreId) {
       this.cameraTarget = null;
+      if (this.onStateChange) this.onStateChange();
       return;
     }
     const core = this.cores.find(c => c.id === coreId);
     if (core) {
       this.cameraTarget = { x: core.x, y: core.y };
+      // Move camera directly towards the core immediately for responsive instant feedback
+      this.camera.x = core.x;
+      this.camera.y = core.y;
     }
+    if (this.onStateChange) this.onStateChange();
   }
 
   public selectCoreToDefend(coreId: string) {
     const core = this.cores.find(c => c.id === coreId);
     if (!core || core.isDefended || core.hp <= 0) return;
 
+    this.previewedCoreId = null;
     this.cameraTarget = null; // Return camera smoothly to player
 
     // Deselect other cores
@@ -1486,15 +1498,21 @@ export class GameEngine {
     let isRanged = false;
     let range = 0;
     let fireCooldown = 1500;
+    let isKamikaze = false;
+    let fuseArmed = false;
+    let fuseTimer = 0.35;
 
     if (rand < 0.38) {
-      // Fast Swarm Drone (Higher numbers, calibrated lower damage so it feels epic without instant death)
+      // Swarm Drone or Explosive Kamikaze Drone
       type = 'drone';
-      speed = 145 + Math.random() * 20;
-      radius = 11;
-      hp = Math.round((28 + this.currentWave * 6) * diffScale);
-      damage = Math.round((7 + this.currentWave * 1.0) * diffScale);
-      color = '#ff6b81';
+      // In defense missions, 50% of drones are kamikaze drones rushing the cores; otherwise 38%
+      isKamikaze = Math.random() < (this.mission.type === 'defense' ? 0.5 : 0.38);
+      speed = isKamikaze ? (165 + Math.random() * 25) : (142 + Math.random() * 18);
+      radius = isKamikaze ? 12 : 11;
+      hp = Math.round(((isKamikaze ? 22 : 28) + this.currentWave * 5.5) * diffScale);
+      damage = Math.round(((isKamikaze ? 38 : 7) + this.currentWave * (isKamikaze ? 5.0 : 1.0)) * diffScale);
+      color = isKamikaze ? '#ff3838' : '#ff6b81';
+      isRanged = false;
     } else if (rand < 0.72) {
       // Shock Assault Infantry
       type = 'soldier';
@@ -1507,14 +1525,16 @@ export class GameEngine {
       range = 280;
       fireCooldown = 1300;
     } else if (rand < 0.88) {
-      // Heavy Armored Tank / Mech
+      // Heavy Armored Battle Tank (Tanque Blindado de Asedio Marciano)
       type = 'tank';
-      speed = 52 + Math.random() * 10;
-      radius = 22;
-      hp = Math.round((220 + this.currentWave * 38) * diffScale);
-      damage = Math.round((18 + this.currentWave * 2.5) * diffScale);
+      speed = 46 + Math.random() * 8;
+      radius = 24;
+      hp = Math.round((240 + this.currentWave * 42) * diffScale);
+      damage = Math.round((20 + this.currentWave * 2.8) * diffScale);
       color = '#7d1830';
-      isRanged = false;
+      isRanged = true;
+      range = 390;
+      fireCooldown = 3200; // fires heavy siege shells with cannon recoil
     } else {
       // Long-Range Laser Sniper (Well-telegraphed, calibrated damage)
       type = 'sniper';
@@ -1552,7 +1572,10 @@ export class GameEngine {
       isMarkedByDrone: false,
       markTimer: 0,
       rotation: 0,
-      flashTimer: 0
+      flashTimer: 0,
+      isKamikaze,
+      fuseArmed,
+      fuseTimer
     });
   }
 
@@ -1613,17 +1636,28 @@ export class GameEngine {
       let targetPos = { x: this.playerPos.x, y: this.playerPos.y };
       let minDistance = Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y);
 
-      if (this.mission.type === 'defense' && activeCore) {
-        const d = Math.hypot(activeCore.x - enemy.x, activeCore.y - enemy.y);
-        if (d < minDistance + 160) {
-          minDistance = d;
+      // Kamikaze Drones ALWAYS prioritize the core or escort objective, or the player
+      if (enemy.isKamikaze) {
+        if (this.mission.type === 'defense' && activeCore) {
           targetPos = { x: activeCore.x, y: activeCore.y };
-        }
-      } else if (this.mission.type === 'escort' && this.escortTitan && this.escortTitan.hp > 0) {
-        const d = Math.hypot(this.escortTitan.x - enemy.x, this.escortTitan.y - enemy.y);
-        if (d < minDistance) {
-          minDistance = d;
+        } else if (this.mission.type === 'escort' && this.escortTitan && this.escortTitan.hp > 0) {
           targetPos = { x: this.escortTitan.x, y: this.escortTitan.y };
+        } else {
+          targetPos = { x: this.playerPos.x, y: this.playerPos.y };
+        }
+      } else {
+        if (this.mission.type === 'defense' && activeCore) {
+          const d = Math.hypot(activeCore.x - enemy.x, activeCore.y - enemy.y);
+          if (d < minDistance + 160) {
+            minDistance = d;
+            targetPos = { x: activeCore.x, y: activeCore.y };
+          }
+        } else if (this.mission.type === 'escort' && this.escortTitan && this.escortTitan.hp > 0) {
+          const d = Math.hypot(this.escortTitan.x - enemy.x, this.escortTitan.y - enemy.y);
+          if (d < minDistance) {
+            minDistance = d;
+            targetPos = { x: this.escortTitan.x, y: this.escortTitan.y };
+          }
         }
       }
 
@@ -1631,6 +1665,27 @@ export class GameEngine {
       const dy = targetPos.y - enemy.y;
       const dist = Math.hypot(dx, dy);
       enemy.rotation = Math.atan2(dy, dx);
+
+      // Kamikaze Drone Arming & Detonation Check
+      if (enemy.isKamikaze) {
+        const targetRadius = (this.mission.type === 'defense' && activeCore)
+          ? activeCore.radius
+          : (this.mission.type === 'escort' && this.escortTitan ? this.escortTitan.radius : 14);
+        const distToTarget = Math.hypot(targetPos.x - enemy.x, targetPos.y - enemy.y);
+        const distToPlayer = Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y);
+
+        if (distToTarget <= targetRadius + enemy.radius + 18 || distToPlayer < enemy.radius + 22) {
+          enemy.fuseArmed = true;
+        }
+
+        if (enemy.fuseArmed) {
+          enemy.fuseTimer = (enemy.fuseTimer ?? 0.35) - dt;
+          if (enemy.fuseTimer <= 0) {
+            this.detonateKamikazeDrone(enemy, false);
+            return;
+          }
+        }
+      }
 
       // Movement if not rooted
       if (!enemy.isRooted && dist > (enemy.isRanged ? enemy.range * 0.75 : 15)) {
@@ -1640,6 +1695,20 @@ export class GameEngine {
         enemy.vy = moveVy;
         enemy.x += moveVx * dt;
         enemy.y += moveVy * dt;
+
+        // Tank Tread Dust Particles
+        if (enemy.type === 'tank' && Math.random() < 0.25) {
+          this.particles.push({
+            x: enemy.x - Math.cos(enemy.rotation) * 18 + (Math.random() - 0.5) * 10,
+            y: enemy.y - Math.sin(enemy.rotation) * 18 + (Math.random() - 0.5) * 10,
+            vx: -Math.cos(enemy.rotation) * 20 + (Math.random() - 0.5) * 10,
+            vy: -Math.sin(enemy.rotation) * 20 + (Math.random() - 0.5) * 10,
+            color: 'rgba(160, 115, 80, 0.4)',
+            radius: 3 + Math.random() * 2.5,
+            life: 0.35,
+            maxLife: 0.35
+          });
+        }
       } else {
         enemy.vx = 0;
         enemy.vy = 0;
@@ -1648,22 +1717,32 @@ export class GameEngine {
       // Shooting behavior
       if (enemy.isRanged && dist <= enemy.range && enemy.fireTimer <= 0) {
         const shootAngle = Math.atan2(dy, dx);
-        const projSpeed = enemy.type === 'sniper' ? 480 : 310;
-        const projRadius = enemy.type === 'sniper' ? 6 : 5;
+        const isSniper = enemy.type === 'sniper';
+        const isTank = enemy.type === 'tank';
+        const projSpeed = isSniper ? 480 : (isTank ? 250 : 310);
+        const projRadius = isSniper ? 6 : (isTank ? 8 : 5);
+        const projColor = isSniper ? '#c44569' : (isTank ? '#ff9f43' : '#ff4757');
+        const projType = isSniper ? 'laser' : (isTank ? 'seismic' : 'plasma');
+
         this.spawnProjectile(
           enemy.x,
           enemy.y,
           shootAngle,
           projSpeed,
-          enemy.damage,
+          isTank ? Math.round(enemy.damage * 1.4) : enemy.damage,
           'enemy',
-          enemy.type === 'sniper' ? '#c44569' : '#ff4757',
-          enemy.type === 'sniper' ? 'laser' : 'plasma',
-          enemy.type === 'sniper' ? 1.8 : 1.4,
+          projColor,
+          projType,
+          isSniper ? 1.8 : (isTank ? 2.2 : 1.4),
           projRadius
         );
         enemy.fireTimer = enemy.fireCooldown;
-        sound.playLaserShot();
+        if (isTank) {
+          sound.playShotgun();
+          this.screenShake = 0.14;
+        } else {
+          sound.playLaserShot();
+        }
       }
 
       // Melee Collision with Player
@@ -2141,6 +2220,9 @@ export class GameEngine {
     // Remove dead enemies & grant rewards
     this.enemies = this.enemies.filter(e => {
       if (e.hp <= 0) {
+        if (e.isKamikaze && !e.hasDetonated) {
+          this.detonateKamikazeDrone(e, true);
+        }
         this.stats.enemiesKilled++;
         this.squadMembers[0].ultCharge = Math.min(100, this.squadMembers[0].ultCharge + 6);
         this.createExplosion(e.x, e.y, e.radius * 2, 0, e.color, 'plasma');
@@ -2239,6 +2321,95 @@ export class GameEngine {
         if (Math.hypot(e.x - x, e.y - y) < radius) {
           e.hp -= damage;
           e.flashTimer = 0.1;
+        }
+      });
+    }
+  }
+
+  private detonateKamikazeDrone(enemy: EnemyEntity, killedByPlayer: boolean) {
+    if (enemy.hasDetonated) return;
+    enemy.hasDetonated = true;
+    enemy.hp = 0;
+    const blastRadius = 90;
+    const blastDamage = enemy.damage;
+
+    sound.playBossExplosion();
+    this.screenShake = 0.32;
+
+    // Fiery shockwave explosion particles
+    for (let i = 0; i < 28; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 180;
+      this.particles.push({
+        x: enemy.x,
+        y: enemy.y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        color: i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? '#ffd700' : '#ff4757'),
+        radius: 3 + Math.random() * 3.5,
+        life: 0.45,
+        maxLife: 0.45
+      });
+    }
+
+    if (killedByPlayer) {
+      this.addFloatingText('💥 ¡KAMIKAZE INTERCEPTADO!', enemy.x, enemy.y - 35, '#2ed573', 18, true);
+      // Splash damage to nearby enemies as reward for shooting it down in advance!
+      this.enemies.forEach(other => {
+        if (other.id !== enemy.id && other.hp > 0) {
+          const d = Math.hypot(other.x - enemy.x, other.y - enemy.y);
+          if (d < blastRadius) {
+            other.hp -= Math.round(blastDamage * 0.75);
+            other.flashTimer = 0.12;
+            this.addFloatingText(`-${Math.round(blastDamage * 0.75)}`, other.x, other.y - 20, '#ffd166', 15);
+          }
+        }
+      });
+    } else {
+      this.addFloatingText('💥 ¡DETONACIÓN KAMIKAZE!', enemy.x, enemy.y - 35, '#ff4757', 20, true);
+
+      // Damage Active Core if in blast radius
+      const activeCore = this.cores.find(c => c.isActive && c.hp > 0);
+      if (activeCore && Math.hypot(activeCore.x - enemy.x, activeCore.y - enemy.y) < activeCore.radius + blastRadius) {
+        activeCore.hp -= blastDamage;
+        this.addFloatingText(`-${blastDamage}`, activeCore.x, activeCore.y - 25, '#ff4757', 18, true);
+        sound.playCoreWarning();
+      }
+
+      // Damage Escort Titan if in blast radius
+      if (this.escortTitan && this.escortTitan.hp > 0 && Math.hypot(this.escortTitan.x - enemy.x, this.escortTitan.y - enemy.y) < this.escortTitan.radius + blastRadius) {
+        this.escortTitan.hp -= blastDamage;
+        this.addFloatingText(`-${blastDamage}`, this.escortTitan.x, this.escortTitan.y - 25, '#ff4757', 18, true);
+      }
+
+      // Damage Player if in blast radius
+      if (this.playerInvulnTimer <= 0 && Math.hypot(this.playerPos.x - enemy.x, this.playerPos.y - enemy.y) < 14 + blastRadius) {
+        const effDmg = this.getEffectiveIncomingDamage(blastDamage);
+        this.squadMembers[0].currentHp -= effDmg;
+        this.playerInvulnTimer = 0.8;
+        this.stats.damageTaken += effDmg;
+        this.addFloatingText(`-${effDmg}`, this.playerPos.x, this.playerPos.y - 20, '#ff4757', 18, true);
+      }
+
+      // Damage Allies in blast radius
+      this.allies.forEach(ally => {
+        if (!ally.memberState.isAlive) return;
+        if (ally.invulnTimer <= 0 && Math.hypot(ally.x - enemy.x, ally.y - enemy.y) < 14 + blastRadius) {
+          ally.memberState.currentHp -= blastDamage;
+          ally.invulnTimer = 0.6;
+          this.addFloatingText(`-${blastDamage}`, ally.x, ally.y - 20, '#ff4757', 16);
+          if (ally.memberState.currentHp <= 0) {
+            ally.memberState.currentHp = 0;
+            ally.memberState.isAlive = false;
+            this.addFloatingText(`¡${ally.charDef.name.toUpperCase()} CAÍDO!`, ally.x, ally.y - 30, '#ff4757', 16, true);
+          }
+        }
+      });
+
+      // Damage Player Structures in blast radius
+      this.structures.forEach(str => {
+        if (str.hp && Math.hypot(str.x - enemy.x, str.y - enemy.y) < str.radius + blastRadius) {
+          str.hp -= blastDamage;
         }
       });
     }
@@ -3678,29 +3849,82 @@ export class GameEngine {
       }
     } else {
       // Inactive selectable core
+      const isPreviewed = this.previewedCoreId === core.id;
+
+      if (isPreviewed) {
+        // --- MASSIVE HOLOGRAPHIC TARGETING RADAR BEACON (VISIBLE FROM ANYWHERE) ---
+        const pulse = 1 + Math.sin(this.globalTime * 6) * 0.18;
+        const scanRing = ((this.globalTime * 80) % 180);
+
+        // Ground radar rings
+        ctx.save();
+        ctx.strokeStyle = '#ffd700';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, (core.radius + 35) * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 215, 0, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, core.radius + 20 + scanRing * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 4 Golden Corner Crosshair Brackets
+        const bracketDist = core.radius + 45;
+        const bLen = 18;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 4; i++) {
+          const ang = (i * Math.PI) / 2 + Math.PI / 4;
+          const bx = Math.cos(ang) * bracketDist;
+          const by = Math.sin(ang) * bracketDist;
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffd700';
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Downward animated pointer arrow
+        const bounce = Math.sin(this.globalTime * 8) * 8;
+        const arrowY = -core.radius - 40 + bounce;
+        ctx.fillStyle = '#ffd700';
+        ctx.beginPath();
+        ctx.moveTo(0, arrowY + 14);
+        ctx.lineTo(-12, arrowY);
+        ctx.lineTo(12, arrowY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
       if (is3D) {
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
         ctx.beginPath();
         ctx.ellipse(0, core.radius * 0.45, core.radius * 1.1, core.radius * 0.45, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#7a3e1d';
+      ctx.fillStyle = isPreviewed ? '#a3501f' : '#7a3e1d';
       ctx.beginPath();
       ctx.arc(0, is3D ? -6 : 0, core.radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#ff9d42';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = isPreviewed ? '#ffd700' : '#ff9d42';
+      ctx.lineWidth = isPreviewed ? 3.5 : 2;
+      ctx.setLineDash(isPreviewed ? [] : [4, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.font = "bold 12px 'Space Grotesk', sans-serif";
-      ctx.fillStyle = '#ffb454';
+      ctx.font = "bold 13px 'Space Grotesk', sans-serif";
+      ctx.fillStyle = isPreviewed ? '#ffd700' : '#ffb454';
       ctx.textAlign = 'center';
-      ctx.fillText(core.name, 0, -core.radius - (is3D ? 20 : 18));
-      ctx.font = "11px 'JetBrains Mono', monospace";
-      ctx.fillStyle = '#e0a17a';
-      ctx.fillText('[DISPONIBLE PARA DEFENDER]', 0, -core.radius - (is3D ? 8 : 5));
+      ctx.fillText(core.name, 0, -core.radius - (is3D ? (isPreviewed ? 48 : 20) : (isPreviewed ? 46 : 18)));
+      ctx.font = "bold 11px 'JetBrains Mono', monospace";
+      ctx.fillStyle = isPreviewed ? '#ffffff' : '#e0a17a';
+      ctx.fillText(isPreviewed ? '★ SECTOR ENFOCADO EN MAPA ★' : '[DISPONIBLE PARA DEFENDER]', 0, -core.radius - (is3D ? (isPreviewed ? 34 : 8) : (isPreviewed ? 32 : 5)));
     }
 
     ctx.restore();

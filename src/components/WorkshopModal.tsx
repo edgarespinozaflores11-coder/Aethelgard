@@ -25,8 +25,8 @@ export const WorkshopModal: React.FC<WorkshopModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 select-none">
-      <div className="w-full max-w-4xl max-h-[96vh] flex flex-col bg-[#120a06] border border-[#3d2416] rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 select-none animate-in fade-in duration-200">
+      <div className="w-full max-w-4xl max-h-[96vh] flex flex-col bg-gradient-to-b from-[#180e08] to-[#0e0704] border-2 border-[#3d2416] rounded-2xl sm:rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.9)]">
         {/* Header */}
         <div className="flex items-center justify-between p-3 sm:p-5 border-b border-[#29170e]">
           <div className="flex items-center gap-2.5 sm:gap-3">
