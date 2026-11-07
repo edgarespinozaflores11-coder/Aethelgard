@@ -3,6 +3,9 @@ import { GameEngine } from '../game/engine';
 import { CharacterDef, MissionDef, UpgradeItem, TacticalOrder } from '../types/game';
 import { GameHUD } from './GameHUD';
 import { OnScreenControls } from './OnScreenControls';
+import { Brawl3DRenderer } from '../game/Brawl3DRenderer';
+import { Box, Layers, Eye } from 'lucide-react';
+import { sound } from '../game/audio';
 
 interface GameCanvasProps {
   mission: MissionDef;
@@ -36,9 +39,23 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   onOpenCustomizeControls
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const threeContainerRef = useRef<HTMLDivElement | null>(null);
+  const brawl3dRef = useRef<Brawl3DRenderer | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
+
   const [, setRerender] = useState(0);
+  const [engineReady, setEngineReady] = useState(false);
   const [localCustomizing, setLocalCustomizing] = useState(false);
+
+  // 3D Brawl Stars perspective state (defaults to true)
+  const [is3DMode, setIs3DMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('brawl_3d_mode');
+      return saved !== null ? saved === 'true' : true;
+    } catch {
+      return true;
+    }
+  });
 
   const isEditingControls = isCustomizingControls !== undefined ? isCustomizingControls : localCustomizing;
   const isEffectivelyPaused = Boolean(isPaused || isEditingControls);
@@ -90,7 +107,9 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     // Initialize Game Engine
     const engine = new GameEngine(canvas, mission, squad, upgrades);
     engine.isPaused = isEffectivelyPaused;
+    engine.is3DMode = is3DMode;
     engineRef.current = engine;
+    setEngineReady(true);
 
     engine.onStateChange = () => {
       setRerender(n => n + 1);
@@ -107,6 +126,13 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     const keysDown: { [key: string]: boolean } = {};
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
+
+      // Toggle 3D Brawl / 2D perspective with 'v'
+      if (key === 'v') {
+        sound.playButtonClick();
+        setIs3DMode(prev => !prev);
+        return;
+      }
 
       // Toggle pause with Escape
       if (key === 'escape') {
@@ -184,6 +210,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     window.addEventListener('mousemove', handleMouseMove);
 
     return () => {
+      setEngineReady(false);
       engine.stop();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
@@ -194,10 +221,89 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
     };
   }, [mission, squad, upgrades]);
 
+  // Synchronize 3D / 2D renderer
+  useEffect(() => {
+    if (!engineReady || !engineRef.current) return;
+
+    engineRef.current.is3DMode = is3DMode;
+    try {
+      localStorage.setItem('brawl_3d_mode', String(is3DMode));
+    } catch {
+      // ignore
+    }
+
+    if (is3DMode && threeContainerRef.current) {
+      if (brawl3dRef.current) {
+        brawl3dRef.current.dispose();
+      }
+      const r3d = new Brawl3DRenderer(threeContainerRef.current, engineRef.current, mission, squad);
+      brawl3dRef.current = r3d;
+    } else if (!is3DMode && brawl3dRef.current) {
+      brawl3dRef.current.dispose();
+      brawl3dRef.current = null;
+    }
+
+    return () => {
+      if (brawl3dRef.current) {
+        brawl3dRef.current.dispose();
+        brawl3dRef.current = null;
+      }
+    };
+  }, [engineReady, is3DMode, mission, squad]);
+
   return (
     <div className="relative w-full h-full min-h-screen bg-black overflow-hidden select-none">
-      {/* Canvas */}
-      <canvas ref={canvasRef} className="w-full h-full block touch-none" />
+      {/* 3D Container for Brawl Stars Style Three.js Engine */}
+      <div
+        ref={threeContainerRef}
+        className={`absolute inset-0 w-full h-full pointer-events-none transition-opacity duration-300 ${
+          is3DMode ? 'opacity-100 z-0' : 'opacity-0 pointer-events-none -z-10'
+        }`}
+      />
+
+      {/* 2D Fallback Canvas */}
+      <canvas
+        ref={canvasRef}
+        className={`w-full h-full block touch-none ${
+          is3DMode ? 'opacity-0 pointer-events-none absolute inset-0' : 'opacity-100'
+        }`}
+      />
+
+      {/* Floating 3D / 2D Perspective Quick Switch Pill */}
+      <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-[#150a06]/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-[#ff7728]/40 shadow-xl shadow-black/60 pointer-events-auto">
+        <button
+          onClick={() => {
+            sound.playButtonClick();
+            setIs3DMode(true);
+          }}
+          title="Modo 3D Estilo Brawl Stars con modelos poligonales, iluminación y sombras en tiempo real (Tecla V)"
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer ${
+            is3DMode
+              ? 'bg-gradient-to-r from-[#ff7728] to-[#ffaa00] text-black shadow-md shadow-[#ff7728]/40'
+              : 'text-[#d4b5a3] hover:text-white'
+          }`}
+        >
+          <Box className="w-3.5 h-3.5" />
+          <span>3D BRAWL</span>
+          {is3DMode && <span className="w-1.5 h-1.5 rounded-full bg-black animate-pulse" />}
+        </button>
+
+        <button
+          onClick={() => {
+            sound.playButtonClick();
+            setIs3DMode(false);
+          }}
+          title="Modo 2D Clásico Isométrico (Tecla V)"
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer ${
+            !is3DMode
+              ? 'bg-[#2ed573] text-black shadow-md shadow-[#2ed573]/40'
+              : 'text-[#d4b5a3] hover:text-white'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>2D RETRO</span>
+        </button>
+      </div>
 
       {/* Game HUD */}
       {engineRef.current && (

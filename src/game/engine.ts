@@ -196,6 +196,7 @@ export class GameEngine {
   public emergencyShieldAvailable: boolean = true;
   public timeSinceLastDamageTaken: number = 10;
   public combatSettings: CombatSettings = getSavedCombatSettings();
+  public is3DMode: boolean = false;
   public survivalTimeRemaining: number = 60;
   public survivalTargetTime: number = 60;
   private lastSurvivalMilestoneAnnounced: number = 60;
@@ -2768,6 +2769,10 @@ export class GameEngine {
   // --- Rendering Engine ---
 
   public render() {
+    if (this.is3DMode) {
+      this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      return;
+    }
     this.combatSettings = getSavedCombatSettings();
     const ctx = this.ctx;
     const W = this.canvas.width;

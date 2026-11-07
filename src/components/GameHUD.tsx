@@ -13,6 +13,8 @@ interface GameHUDProps {
   isMuted: boolean;
   onToggleMute: () => void;
   onOpenControlSettings?: () => void;
+  graphicsMode?: '3d_brawl' | '2d_retro';
+  onToggleGraphicsMode?: () => void;
 }
 
 export const GameHUD: React.FC<GameHUDProps> = ({
@@ -20,7 +22,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onPause,
   isMuted,
   onToggleMute,
-  onOpenControlSettings
+  onOpenControlSettings,
+  graphicsMode = '3d_brawl',
+  onToggleGraphicsMode
 }) => {
   const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const radarCanvasRef = useRef<HTMLCanvasElement | null>(null);
